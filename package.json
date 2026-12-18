@@ -1,0 +1,25 @@
+{
+  "name": "2am-cafe",
+  "version": "0.1.0",
+  "description": "2 A.M. — A multiplayer pixel-art late-night study cafe for engineering students.",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "phaser3",
+    "socket.io",
+    "express",
+    "pixel-art",
+    "study-cafe"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  }
+}

@@ -687,7 +687,7 @@ window.Cafe3D = (function () {
       if (!data || !data.id) return;
       const key = data.id;
       const prev = this.typingBubbles.get(key);
-      if (!data.text) {
+      if (!data.active) {
         if (prev) {
           prev.el.remove();
           this.typingBubbles.delete(key);
@@ -695,12 +695,12 @@ window.Cafe3D = (function () {
         return;
       }
       if (prev) {
-        prev.el.textContent = `⌨️ "${data.text}"`;
+        prev.el.textContent = '⌨️ Typing…';
         return;
       }
       const el = document.createElement('div');
       el.className = 'world-typing';
-      el.textContent = `⌨️ "${data.text}"`;
+      el.textContent = '⌨️ Typing…';
       this.labelsOverlay.appendChild(el);
       this.typingBubbles.set(key, { el, ownerId: key });
     }
@@ -1403,6 +1403,7 @@ window.Cafe3D = (function () {
       if (r.labelEl) r.labelEl.remove();
       const idx = this.clickables.indexOf(r.hit);
       if (idx !== -1) this.clickables.splice(idx, 1);
+      this.setRemoteTyping({ id, active: false });
       this.remotePlayers.delete(id);
 
       const b = this.speechBubbles.get(id);
@@ -1537,6 +1538,16 @@ window.Cafe3D = (function () {
       return !this.collisionGrid[tz][tx];
     }
 
+    restorePosition(player) {
+      this.pendingSeat = this.moveTarget = null;
+      this.targetRing.visible = false;
+      this.localPlayer.position.set(player.x / TILE, 0, player.y / TILE);
+      this.isSitting = player.isSitting;
+      this.sitMode = player.sitMode;
+      this.activeDeskName = player.activeDeskName;
+      this.facing = player.facing;
+    }
+
     standUpIfSitting() {
       if (!this.isSitting) return;
       this.isSitting = false;
@@ -1576,7 +1587,13 @@ window.Cafe3D = (function () {
     }
 
     setMoveTarget(wx, wz) {
-      this.moveTarget = { x: wx, z: wz, startedAt: performance.now() };
+      this.route = cafeRoute(this.collisionGrid, this.localPlayer.position, wx, wz);
+      this.moveTarget = this.route.shift();
+      if (!this.moveTarget) {
+        this.pendingSeat = null;
+        this.targetRing.visible = false;
+        return;
+      }
       this.targetRing.position.set(wx, 0.05, wz);
       this.targetRing.visible = true;
     }
@@ -1839,8 +1856,8 @@ window.Cafe3D = (function () {
       this.lastMoveEmit = now;
 
       window.CAFE_NET.emitMove({
-        x: Math.round(this.localPlayer.position.x * TILE),
-        y: Math.round(this.localPlayer.position.z * TILE),
+        x: Math.floor(this.localPlayer.position.x * TILE),
+        y: Math.floor(this.localPlayer.position.z * TILE),
         facing: this.facing,
         isMoving,
         isSitting: this.isSitting,
@@ -2101,6 +2118,10 @@ window.Cafe3D = (function () {
           vx = rx;
           vz = rz;
         } else if (this.moveTarget) {
+          while (this.route.length && Math.hypot(
+            this.moveTarget.x - this.localPlayer.position.x,
+            this.moveTarget.z - this.localPlayer.position.z
+          ) < 0.18) this.moveTarget = this.route.shift();
           const dx = this.moveTarget.x - this.localPlayer.position.x;
           const dz = this.moveTarget.z - this.localPlayer.position.z;
           const dist = Math.hypot(dx, dz);
@@ -2124,6 +2145,7 @@ window.Cafe3D = (function () {
           const stepZ = (vz / len) * speed;
 
           const cur = this.localPlayer.position;
+          const oldX = cur.x, oldZ = cur.z;
           if (this.isWalkable(cur.x + stepX, cur.z)) cur.x += stepX;
           if (this.isWalkable(cur.x, cur.z + stepZ)) cur.z += stepZ;
 
@@ -2133,7 +2155,11 @@ window.Cafe3D = (function () {
           } else {
             this.facing = stepZ < 0 ? 'up' : 'down';
           }
-          movingNow = true;
+          movingNow = cur.x !== oldX || cur.z !== oldZ;
+          if (!movingNow && this.moveTarget) {
+            this.pendingSeat = this.moveTarget = null;
+            this.targetRing.visible = false;
+          }
         }
 
         const animState = this.isSitting

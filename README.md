@@ -15,7 +15,7 @@ A cozy multiplayer **3D voxel / Minecraft-style** study cafe for engineering stu
 │   ├── store.js                # JSON file persistence for tasks, coffees & tiers
 │   └── data/store.json         # Auto-created local storage (gitignored)
 └── public/
-    ├── index.html              # Phaser 3, Google Fonts, tasks drawer, chat & toolbar
+    ├── index.html              # Three.js, Google Fonts, tasks drawer, chat & toolbar
     ├── style.css               # Pixel-art styling + indigo/lantern HUD
     ├── config.js               # Camera & palette configuration
     ├── avatar-builder.js       # Presets (Gauri, Divya, Yuri, Michael, JJ) + customizer
@@ -38,11 +38,14 @@ A cozy multiplayer **3D voxel / Minecraft-style** study cafe for engineering stu
 
 ## Local Setup & Run
 
-> **Important:** Always open the app through `http://localhost:3000` (not by double-clicking `public/index.html` as `file://`), because Phaser loads the Tiled JSON map and API endpoints over HTTP.
+Use Node 18 or later. Run `npm ci`, then `npm test` for the isolated test suite. The live scene uses Three.js r160 from npm. Phaser scenes under public/scenes are legacy files. See [P0 operations](docs/p0-operations.md) for browser ownership, guest mode, and recovery.
+
+
+> **Important:** Always open the app through `http://localhost:3000` (not by double-clicking `public/index.html` as `file://`), because Three.js loads the Tiled JSON map and API endpoints over HTTP.
 
 1. **Install dependencies** (first time only):
    ```bash
-   npm install
+   npm ci
    ```
 
 2. **Start the server**:
@@ -108,9 +111,13 @@ A cozy multiplayer **3D voxel / Minecraft-style** study cafe for engineering stu
 - **2 A.M. Lantern Mode (`2 A.M. 🌙` / `Day ☀️`)**: Deep indigo night tint with warm flickering lantern pools, glowing study desk lamps, and drifting golden fireflies over the koi pond.
 - **Lo-Fi Study Music (`Music ♪`)**: Built-in Web Audio generative Rhodes 7th chords + gentle late-night rain ambience.
 - **Customize Every Friend's Avatar**: Open **Avatar** and switch **Customize Who?** to style your own avatar, add persistent **Friend Buddies** seated at any desk or sofa (click a buddy in the cafe anytime to restyle them), or restyle online friends live.
-- **Deployment Ready**: Includes `render.yaml`, `railway.json`, `0.0.0.0` binding, and `/health` check.
+- **Hosting templates**: Includes `render.yaml`, `railway.json`, `0.0.0.0` binding, and `/health` check.
 
 ---
+
+## Production prerequisites
+
+Read [the storage and access runbook](docs/p0-operations.md) before using either deployment template. A new production instance without an initialized durable store returns HTTP 503. The host feature requires a private HOST_KEY. Neither hosting template provisions durable storage.
 
 ## Deploy to Render or Railway
 

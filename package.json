@@ -5,7 +5,8 @@
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
-    "dev": "node --watch server/index.js"
+    "dev": "node --watch server/index.js",
+    "test": "node --test"
   },
   "engines": {
     "node": ">=18.0.0"
@@ -20,6 +21,10 @@
   "license": "MIT",
   "dependencies": {
     "express": "^4.21.2",
-    "socket.io": "^4.8.1"
+    "socket.io": "^4.8.1",
+    "three": "0.160.0"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.3"
   }
 }

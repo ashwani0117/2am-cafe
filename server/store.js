@@ -9,12 +9,9 @@
  *    your Membership Tier progress permanently!).
  */
 
-const fs = require('fs');
-const path = require('path');
 const crypto = require('crypto');
-
-const DATA_DIR = path.join(__dirname, 'data');
-const STORE_PATH = path.join(DATA_DIR, 'store.json');
+const storage = require('./storage');
+const writeStore = storage.write;
 
 const VALID_TOPICS = [
   'Theory of Computation',
@@ -251,57 +248,45 @@ function normalizePlaced(raw) {
 }
 
 function readStore() {
-  try {
-    if (!fs.existsSync(STORE_PATH)) {
-      const initial = createDefaultStore();
-      writeStore(initial);
-      return initial;
-    }
-    const raw = fs.readFileSync(STORE_PATH, 'utf8');
-    const parsed = JSON.parse(raw);
-    const defaults = createDefaultStore();
-    return {
-      totalCoffees: Number(parsed.totalCoffees) || 0,
-      coffeeBalance: Number(parsed.coffeeBalance) || 0,
-      claimedWelcomeCoffee: Boolean(parsed.claimedWelcomeCoffee),
-      ownedDesk: VALID_DESKS.includes(parsed.ownedDesk) ? parsed.ownedDesk : null,
-      unlockedDecor: Array.isArray(parsed.unlockedDecor) ? parsed.unlockedDecor : [],
-      placedDecor: normalizePlaced(parsed.placedDecor),
-      studentStats: parsed.studentStats && typeof parsed.studentStats === 'object'
-        ? parsed.studentStats
-        : defaults.studentStats,
-      friendAvatars: Array.isArray(parsed.friendAvatars)
-        ? parsed.friendAvatars
-        : defaults.friendAvatars,
-      mentors: Array.isArray(parsed.mentors) && parsed.mentors.length ? parsed.mentors : defaults.mentors,
-      projects: Array.isArray(parsed.projects) ? parsed.projects : defaults.projects,
-      bigScreen: parsed.bigScreen && typeof parsed.bigScreen === 'object'
-        ? {
-            mode: parsed.bigScreen.mode === 'leaderboard' ? 'leaderboard' : 'message',
-            leaderboardTab: typeof parsed.bigScreen.leaderboardTab === 'string'
-              ? parsed.bigScreen.leaderboardTab
-              : 'mentors',
-            message: typeof parsed.bigScreen.message === 'string'
-              ? parsed.bigScreen.message.slice(0, 140)
-              : defaults.bigScreen.message
-          }
-        : defaults.bigScreen,
-      notes: Array.isArray(parsed.notes) ? parsed.notes : [],
-      tasks: Array.isArray(parsed.tasks) ? parsed.tasks : []
-    };
-  } catch (err) {
-    console.error('[Store] Failed to read store.json, resetting defaults:', err.message);
-    const fallback = createDefaultStore();
-    writeStore(fallback);
-    return fallback;
-  }
+  const parsed = storage.read(createDefaultStore);
+  const defaults = createDefaultStore();
+  return {
+    ...parsed,
+    revision: parsed.revision ?? 0,
+    owners: parsed.owners || {},
+    voters: parsed.voters || {},
+    totalCoffees: Number(parsed.totalCoffees) || 0,
+    coffeeBalance: Number(parsed.coffeeBalance) || 0,
+    claimedWelcomeCoffee: Boolean(parsed.claimedWelcomeCoffee),
+    ownedDesk: VALID_DESKS.includes(parsed.ownedDesk) ? parsed.ownedDesk : null,
+    unlockedDecor: Array.isArray(parsed.unlockedDecor) ? parsed.unlockedDecor : [],
+    placedDecor: normalizePlaced(parsed.placedDecor),
+    studentStats: parsed.studentStats && typeof parsed.studentStats === 'object'
+      ? parsed.studentStats
+      : defaults.studentStats,
+    friendAvatars: Array.isArray(parsed.friendAvatars)
+      ? parsed.friendAvatars
+      : defaults.friendAvatars,
+    mentors: Array.isArray(parsed.mentors) && parsed.mentors.length ? parsed.mentors : defaults.mentors,
+    projects: Array.isArray(parsed.projects) ? parsed.projects : defaults.projects,
+    bigScreen: parsed.bigScreen && typeof parsed.bigScreen === 'object'
+      ? {
+          mode: parsed.bigScreen.mode === 'leaderboard' ? 'leaderboard' : 'message',
+          leaderboardTab: typeof parsed.bigScreen.leaderboardTab === 'string'
+            ? parsed.bigScreen.leaderboardTab
+            : 'mentors',
+          message: typeof parsed.bigScreen.message === 'string'
+            ? parsed.bigScreen.message.slice(0, 140)
+            : defaults.bigScreen.message
+        }
+      : defaults.bigScreen,
+    notes: Array.isArray(parsed.notes) ? parsed.notes : [],
+    tasks: Array.isArray(parsed.tasks) ? parsed.tasks : []
+  };
 }
 
-function writeStore(data) {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  fs.writeFileSync(STORE_PATH, JSON.stringify(data, null, 2), 'utf8');
+function canEdit(id, actor) {
+  return readStore().owners[id] === actor;
 }
 
 function getTierInfo(totalCoffees) {
@@ -351,6 +336,7 @@ function buildLeaderboards(data) {
 function buildPublicState(data) {
   const { tier, nextTier } = getTierInfo(data.totalCoffees);
   return {
+    revision: data.revision,
     totalCoffees: data.totalCoffees,
     coffeeBalance: data.coffeeBalance,
     claimedWelcomeCoffee: data.claimedWelcomeCoffee,
@@ -376,7 +362,7 @@ function getState() {
   return buildPublicState(readStore());
 }
 
-function addTask(title, topic) {
+function addTask(title, topic, actor) {
   const cleanTitle = typeof title === 'string' ? title.trim().slice(0, 80) : '';
   if (!cleanTitle) {
     return { error: 'Task title is required.' };
@@ -395,6 +381,7 @@ function addTask(title, topic) {
   };
 
   data.tasks.unshift(newTask);
+  data.owners[newTask.id] = actor;
   writeStore(data);
   return { state: buildPublicState(data), task: newTask };
 }
@@ -406,10 +393,11 @@ function creditStudent(data, studentName, addTaskCount = 0) {
   if (!data.studentStats || typeof data.studentStats !== 'object') {
     data.studentStats = {};
   }
-  const cur = data.studentStats[cleanName] || { coffees: 0, tasksDone: 0 };
+  const cur = Object.hasOwn(data.studentStats, cleanName)
+    ? data.studentStats[cleanName] : { coffees: 0, tasksDone: 0 };
   cur.coffees += 1;
   cur.tasksDone += addTaskCount;
-  data.studentStats[cleanName] = cur;
+  data.studentStats = { ...data.studentStats, [cleanName]: cur };
 }
 
 function completeTask(taskId, studentName = 'Gauri') {
@@ -448,6 +436,7 @@ function deleteTask(taskId) {
   if (data.tasks.length === before) {
     return { error: 'Task not found.' };
   }
+  delete data.owners[taskId];
   writeStore(data);
   return { state: buildPublicState(data) };
 }
@@ -549,7 +538,7 @@ function equipDecor(itemId, slotIndex) {
 // ---------------------------------------------------------------------------
 // Phase 7: Desk Note Sharing
 // ---------------------------------------------------------------------------
-function addNote({ deskName, author, topic, title, content }) {
+function addNote({ deskName, author, topic, title, content }, actor) {
   const cleanTitle = typeof title === 'string' ? title.trim().slice(0, 60) : '';
   const cleanContent = typeof content === 'string' ? content.trim().slice(0, 400) : '';
   if (!cleanTitle || !cleanContent) {
@@ -574,6 +563,7 @@ function addNote({ deskName, author, topic, title, content }) {
   };
 
   data.notes.unshift(note);
+  data.owners[note.id] = actor;
   writeStore(data);
   return { state: buildPublicState(data), note };
 }
@@ -585,6 +575,7 @@ function deleteNote(noteId) {
   if (data.notes.length === before) {
     return { error: 'Note not found.' };
   }
+  delete data.owners[noteId];
   writeStore(data);
   return { state: buildPublicState(data) };
 }
@@ -615,12 +606,15 @@ function addMentor({ name, topic, addedBy }) {
   return { state: buildPublicState(data), mentor };
 }
 
-function upvoteMentor(id) {
+function upvoteMentor(id, actor) {
   const data = readStore();
   const target = (data.mentors || []).find((m) => m.id === id);
   if (!target) {
     return { error: 'Mentor not found.' };
   }
+  const voters = data.voters[id] ||= [];
+  if (voters.includes(actor)) return { state: buildPublicState(data) };
+  voters.push(actor);
   target.votes = (Number(target.votes) || 0) + 1;
   writeStore(data);
   return { state: buildPublicState(data), mentor: target };
@@ -651,12 +645,15 @@ function addProject({ name, stack, author }) {
   return { state: buildPublicState(data), project };
 }
 
-function upvoteProject(id) {
+function upvoteProject(id, actor) {
   const data = readStore();
   const target = (data.projects || []).find((p) => p.id === id);
   if (!target) {
     return { error: 'Project not found.' };
   }
+  const voters = data.voters[id] ||= [];
+  if (voters.includes(actor)) return { state: buildPublicState(data) };
+  voters.push(actor);
   target.votes = (Number(target.votes) || 0) + 1;
   writeStore(data);
   return { state: buildPublicState(data), project: target };
@@ -688,7 +685,7 @@ function sanitizeFriendAvatar(raw) {
   };
 }
 
-function saveFriendAvatar({ id, name, seatName, avatar }) {
+function saveFriendAvatar({ id, name, seatName, avatar }, actor) {
   const cleanName = typeof name === 'string' && name.trim()
     ? name.trim().slice(0, 18)
     : 'Friend';
@@ -714,6 +711,7 @@ function saveFriendAvatar({ id, name, seatName, avatar }) {
       avatar: cleanAvatar
     };
     data.friendAvatars.push(buddy);
+    data.owners[buddy.id] = actor;
   }
 
   writeStore(data);
@@ -727,6 +725,7 @@ function deleteFriendAvatar(id) {
   if (data.friendAvatars.length === before) {
     return { error: 'Friend avatar not found.' };
   }
+  delete data.owners[id];
   writeStore(data);
   return { state: buildPublicState(data) };
 }
@@ -748,6 +747,7 @@ function updateBigScreen({ mode, leaderboardTab, message }) {
 }
 
 module.exports = {
+  canEdit,
   getState,
   addTask,
   completeTask,

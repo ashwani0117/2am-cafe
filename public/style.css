@@ -268,7 +268,7 @@ body {
   position: fixed;
   left: 12px;
   top: 76px;
-  z-index: 20;
+  z-index: 26;
   width: min(352px, calc(100vw - 24px));
   max-height: calc(100vh - 132px);
   background: rgba(23, 20, 46, 0.95);
@@ -320,6 +320,9 @@ body {
 }
 
 /* Owner Host Dashboard Styles */
+#host-panel { overflow-y: auto; }
+#host-logout { width: auto; white-space: nowrap; }
+
 .host-section {
   padding: 8px 10px;
   border-bottom: 1px solid var(--indigo-border);

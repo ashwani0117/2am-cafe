@@ -11,27 +11,44 @@
 
 const path = require('path');
 const http = require('http');
-const crypto = require('crypto');
+const { budget, sessions, visitor } = require('./access');
 const express = require('express');
 const { Server } = require('socket.io');
 const store = require('./store');
+const tracker = require('./movement');
 
 const app = express();
 app.set('trust proxy', 1);
 const server = http.createServer(app);
-const io = new Server(server);
+const io = new Server(server, {
+  maxHttpBufferSize: 16384,
+  allowRequest(req, done) {
+    const origin = req.headers.origin;
+    done(null, !origin || origin === 'https://' + req.headers.host || origin === 'http://' + req.headers.host);
+  }
+});
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 
 // Private Owner / Host passcode (set HOST_KEY in Render/Railway environment variables!)
-const HOST_KEY = process.env.HOST_KEY || 'gauri-2am-owner';
-const hostSessions = new Set(); // active verified host bearer tokens
-const hostSockets = new Set();  // verified host socket IDs
-
-function isValidHostToken(token) {
-  return typeof token === 'string' && hostSessions.has(token);
-}
+const HOST_KEY = process.env.HOST_KEY?.trim();
+const hostSockets = new Map();
+const hostSessions = sessions(token => {
+  for (const [id, current] of hostSockets) {
+    if (current !== token) continue;
+    hostSockets.delete(id);
+    const player = players.get(id);
+    if (player) {
+      player.isHost = false;
+      io.emit('player:updated', publicPlayer(player));
+    }
+    io.to(id).emit('host:revoked');
+  }
+});
+const isValidHostToken = hostSessions.valid;
+const allowLogin = budget(5, 60000);
+const allowWrite = budget(90, 60000);
 
 function getHostTokenFromReq(req) {
   const auth = req.headers.authorization || '';
@@ -40,6 +57,13 @@ function getHostTokenFromReq(req) {
 }
 
 // Active connected multiplayer avatars & recent cafe activity log (Owner-only!)
+function publicPlayer(player) {
+  const { id, name, avatar, isHost, x, y, facing, isMoving, isSitting,
+    sitMode, activeDeskName } = player;
+  return { id, name, avatar, isHost, x, y, facing, isMoving, isSitting,
+    sitMode, activeDeskName };
+}
+
 const players = new Map();
 const recentActivity = [];
 
@@ -47,15 +71,44 @@ function logActivity(text) {
   const entry = { text, timestamp: Date.now() };
   recentActivity.unshift(entry);
   if (recentActivity.length > 35) recentActivity.pop();
-  hostSockets.forEach((sid) => {
+  hostSockets.forEach((token, sid) => {
     io.to(sid).emit('host:activity', entry);
   });
 }
 
-app.use(express.json());
+app.use(express.json({ limit: '16kb' }));
+app.use('/api', visitor, (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  if (req.method === 'GET') return next();
+  const origin = req.headers.origin;
+  if (req.headers['sec-fetch-site'] === 'cross-site' ||
+      (origin && origin !== 'https://' + req.headers.host && origin !== 'http://' + req.headers.host)) {
+    return res.status(403).json({ error: 'Same-origin requests only.' });
+  }
+  if (!allowWrite(req.ip)) return res.status(429).json({ error: 'Please slow down.' });
+  const json = res.json.bind(res);
+  res.json = result => {
+    if (result?.state) io.emit('state:revision', result.state.revision);
+    return json(result);
+  };
+  next();
+});
+
+function requireEditor(req, res, next) {
+  const id = req.params.id ?? req.body?.id;
+  if (id == null || isValidHostToken(getHostTokenFromReq(req)) ||
+      (typeof id === 'string' && store.canEdit(id, req.actor))) return next();
+  res.status(403).json({ error: 'Only the creator or café host can edit this.' });
+}
+
+const threeDir = path.dirname(require.resolve('three'));
+app.get('/vendor/three-r160.min.js', (req, res) => res.sendFile(path.join(threeDir, 'three.min.js')));
+app.get('/vendor/three-LICENSE', (req, res) => res.sendFile(path.join(threeDir, '..', 'LICENSE')));
+app.get(['/', '/index.html'], visitor);
 app.use(express.static(PUBLIC_DIR));
 
 app.get('/health', (_req, res) => {
+  store.getState();
   res.json({ status: 'ok', app: '2am-cafe', phase: 10, online: players.size });
 });
 
@@ -68,14 +121,14 @@ app.get('/api/state', (_req, res) => {
 
 app.post('/api/tasks', (req, res) => {
   const { title, topic } = req.body || {};
-  const result = store.addTask(title, topic);
+  const result = store.addTask(title, topic, req.actor);
   if (result.error) {
     return res.status(400).json({ error: result.error });
   }
   return res.status(201).json(result);
 });
 
-app.patch('/api/tasks/:id/complete', (req, res) => {
+app.patch('/api/tasks/:id/complete', requireEditor, (req, res) => {
   const result = store.completeTask(req.params.id, req.body?.studentName);
   if (result.error) {
     return res.status(404).json({ error: result.error });
@@ -84,7 +137,7 @@ app.patch('/api/tasks/:id/complete', (req, res) => {
   return res.json(result);
 });
 
-app.delete('/api/tasks/:id', (req, res) => {
+app.delete('/api/tasks/:id', requireEditor, (req, res) => {
   const result = store.deleteTask(req.params.id);
   if (result.error) {
     return res.status(404).json({ error: result.error });
@@ -130,7 +183,7 @@ app.post('/api/desk/equip', (req, res) => {
 // Phase 7 REST API: Desk Note Sharing (broadcasts live over Socket.IO)
 // ---------------------------------------------------------------------------
 app.post('/api/notes', (req, res) => {
-  const result = store.addNote(req.body || {});
+  const result = store.addNote(req.body || {}, req.actor);
   if (result.error) {
     return res.status(400).json({ error: result.error });
   }
@@ -139,7 +192,7 @@ app.post('/api/notes', (req, res) => {
   return res.status(201).json(result);
 });
 
-app.delete('/api/notes/:id', (req, res) => {
+app.delete('/api/notes/:id', requireEditor, (req, res) => {
   const result = store.deleteNote(req.params.id);
   if (result.error) {
     return res.status(404).json({ error: result.error });
@@ -166,7 +219,7 @@ app.post('/api/mentors', (req, res) => {
 });
 
 app.post('/api/mentors/:id/upvote', (req, res) => {
-  const result = store.upvoteMentor(req.params.id);
+  const result = store.upvoteMentor(req.params.id, req.actor);
   if (result.error) {
     return res.status(404).json({ error: result.error });
   }
@@ -184,7 +237,7 @@ app.post('/api/projects', (req, res) => {
 });
 
 app.post('/api/projects/:id/upvote', (req, res) => {
-  const result = store.upvoteProject(req.params.id);
+  const result = store.upvoteProject(req.params.id, req.actor);
   if (result.error) {
     return res.status(404).json({ error: result.error });
   }
@@ -195,13 +248,13 @@ app.post('/api/projects/:id/upvote', (req, res) => {
 // ---------------------------------------------------------------------------
 // Custom Friend Avatars (Study Buddies persisted in Cafe + Live Sync)
 // ---------------------------------------------------------------------------
-app.post('/api/friends', (req, res) => {
-  const result = store.saveFriendAvatar(req.body || {});
+app.post('/api/friends', requireEditor, (req, res) => {
+  const result = store.saveFriendAvatar(req.body || {}, req.actor);
   io.emit('friends:updated', result.state.friendAvatars);
   return res.status(201).json(result);
 });
 
-app.delete('/api/friends/:id', (req, res) => {
+app.delete('/api/friends/:id', requireEditor, (req, res) => {
   const result = store.deleteFriendAvatar(req.params.id);
   if (result.error) {
     return res.status(404).json({ error: result.error });
@@ -212,13 +265,18 @@ app.delete('/api/friends/:id', (req, res) => {
 
 // Owner / Host Authentication (ONLY Gauri can verify & unlock Owner mode)
 app.post('/api/host/login', (req, res) => {
+  if (!HOST_KEY) return res.status(503).json({ error: 'Host login is disabled.' });
+  if (!allowLogin(req.ip)) return res.status(429).json({ error: 'Try again in a minute.' });
   const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
   if (!passcode || passcode !== HOST_KEY) {
     return res.status(401).json({ error: 'Invalid owner passcode.' });
   }
-  const token = crypto.randomBytes(24).toString('hex');
-  hostSessions.add(token);
-  return res.json({ ok: true, token });
+  res.json({ ok: true, token: hostSessions.issue() });
+});
+
+app.post('/api/host/logout', (req, res) => {
+  hostSessions.revoke(getHostTokenFromReq(req));
+  res.sendStatus(204);
 });
 
 app.get('/api/host/verify', (req, res) => {
@@ -248,7 +306,7 @@ app.get('/api/host/overview', (req, res) => {
   }
   res.json({
     online: players.size,
-    players: Array.from(players.values()),
+    players: Array.from(players.values(), publicPlayer),
     activity: recentActivity,
     bigScreen: store.getState().bigScreen
   });
@@ -257,6 +315,12 @@ app.get('/api/host/overview', (req, res) => {
 // ---------------------------------------------------------------------------
 // Phase 5 Socket.IO: Multiplayer Avatars & Live Chat
 // ---------------------------------------------------------------------------
+app.use((error, req, res, next) => {
+  if (error.status && error.status < 500) return res.status(error.status).json({ error: 'Invalid request.' });
+  console.error('Café storage unavailable:', error.code || error.name);
+  res.status(503).json({ error: 'Café data unavailable. No reset performed.' });
+});
+
 function sanitizeName(name) {
   const clean = typeof name === 'string' ? name.trim().slice(0, 18) : '';
   return clean || 'Student';
@@ -288,7 +352,22 @@ function sanitizeAvatar(raw) {
 }
 
 io.on('connection', (socket) => {
-  console.log(`[Socket.IO] Client connected: ${socket.id}`);
+  const validMove = tracker();
+  const allowed = budget(40, 1000);
+  const social = budget(8, 3000);
+  const kick = budget(1, 3000);
+  let typingTimer;
+  function typing(active) {
+    clearTimeout(typingTimer);
+    for (const id of hostSockets.keys()) {
+      io.to(id).emit('player:typing', { id: socket.id, active });
+    }
+    if (active) typingTimer = setTimeout(() => typing(false), 3000);
+  }
+  socket.use(([event], next) => {
+    if (!allowed('all')) return;
+    if (event === 'player:move' || social(event)) next();
+  });
 
   socket.on('host:auth', (payload, cb) => {
     const token = typeof payload?.token === 'string' ? payload.token : '';
@@ -296,20 +375,27 @@ io.on('connection', (socket) => {
       if (typeof cb === 'function') cb({ ok: false });
       return;
     }
-    hostSockets.add(socket.id);
+    hostSockets.set(socket.id, token);
     const player = players.get(socket.id);
-    if (player) player.isHost = true;
+    if (player) {
+      player.isHost = true;
+      player.name = 'Gauri';
+      player.avatar = sanitizeAvatar({ preset: 'gauri' });
+      io.emit('player:updated', publicPlayer(player));
+    }
     socket.emit('host:activity:snapshot', recentActivity);
-    socket.emit('players:snapshot', Array.from(players.values()));
+    socket.emit('players:snapshot', Array.from(players.values(), publicPlayer));
     if (typeof cb === 'function') cb({ ok: true });
   });
 
   socket.on('player:join', (payload) => {
+    if (players.has(socket.id)) return;
     const avatar = sanitizeAvatar(payload?.avatar);
     const name = sanitizeName(payload?.name);
     const verifiedHost = isValidHostToken(payload?.hostToken);
+    if (payload?.hostToken && !verifiedHost) socket.emit('host:revoked');
     if (verifiedHost) {
-      hostSockets.add(socket.id);
+      hostSockets.set(socket.id, payload.hostToken);
     }
 
     const player = {
@@ -317,54 +403,55 @@ io.on('connection', (socket) => {
       name: verifiedHost ? 'Gauri' : name,
       avatar: verifiedHost ? { preset: 'gauri', outfitVibe: 'original', accessory: 'none' } : avatar,
       isHost: verifiedHost,
-      x: verifiedHost ? 120 : 196,
-      y: verifiedHost ? 88 : 138,
+      x: verifiedHost ? 120 : 184,
+      y: verifiedHost ? 88 : 136,
       facing: 'down',
       isMoving: false,
       isSitting: false,
-      activeDeskName: null,
-      typingDraft: ''
+      activeDeskName: null
     };
 
     players.set(socket.id, player);
+    socket.emit('player:position', publicPlayer(player));
 
-    // Strip private typing drafts from snapshots sent to regular guests
-    const safeList = Array.from(players.values()).map((p) => (
-      verifiedHost ? p : { ...p, typingDraft: '' }
-    ));
-    socket.emit('players:snapshot', safeList);
+    // Only send public presence fields, including to the dashboard.
+    socket.emit('players:snapshot', Array.from(players.values(), publicPlayer));
     if (verifiedHost) {
       socket.emit('host:activity:snapshot', recentActivity);
     }
     // Notify existing players of the new friend (never leak typing drafts)
-    socket.broadcast.emit('player:joined', { ...player, typingDraft: '' });
+    socket.broadcast.emit('player:joined', publicPlayer(player));
     io.emit('players:count', players.size);
     logActivity(`${player.name}${player.isHost ? ' (Owner/Host)' : ''} entered the cafe.`);
   });
 
   socket.on('player:update', (payload) => {
-    const targetId = payload?.targetId && players.has(payload.targetId)
-      ? payload.targetId
-      : socket.id;
+    const targetId = payload?.targetId || socket.id;
+    if (!players.has(socket.id) || (targetId !== socket.id &&
+        !isValidHostToken(hostSockets.get(socket.id)))) return;
     const existing = players.get(targetId);
     if (!existing) return;
 
     existing.name = sanitizeName(payload?.name);
     existing.avatar = sanitizeAvatar(payload?.avatar);
-    io.emit('player:updated', existing);
+    io.emit('player:updated', publicPlayer(existing));
   });
 
   socket.on('player:move', (payload) => {
     const existing = players.get(socket.id);
     if (!existing || !payload) return;
 
-    if (Number.isFinite(payload.x)) existing.x = payload.x;
-    if (Number.isFinite(payload.y)) existing.y = payload.y;
-    if (typeof payload.facing === 'string') existing.facing = payload.facing;
+    if (!validMove(existing, payload)) {
+      socket.emit('player:position', publicPlayer(existing));
+      return;
+    }
+    existing.x = payload.x;
+    existing.y = payload.y;
+    existing.facing = payload.facing;
     existing.isMoving = Boolean(payload.isMoving);
     existing.isSitting = Boolean(payload.isSitting);
     existing.sitMode = payload.sitMode === 'sofa' ? 'sofa' : 'desk';
-    existing.activeDeskName = typeof payload.activeDeskName === 'string'
+    existing.activeDeskName = existing.isSitting
       ? payload.activeDeskName
       : null;
 
@@ -380,27 +467,15 @@ io.on('connection', (socket) => {
     });
   });
 
-  // Live typing preview sent ONLY to verified Owner/Host sockets!
-  socket.on('player:typing', (payload) => {
-    const existing = players.get(socket.id);
-    if (!existing) return;
-    const draft = typeof payload?.text === 'string' ? payload.text.slice(0, 140) : '';
-    existing.typingDraft = draft;
-    hostSockets.forEach((sid) => {
-      if (sid === socket.id) return;
-      io.to(sid).emit('player:typing', {
-        id: socket.id,
-        name: existing.name,
-        text: draft
-      });
-    });
+  // Only a short-lived boolean leaves this handler.
+  socket.on('player:typing', payload => {
+    if (players.has(socket.id)) typing(payload?.active === true);
   });
 
-  // Phase 6: Joke Kick between avatars
   socket.on('player:kick', (payload) => {
     const kicker = players.get(socket.id);
     const target = players.get(payload?.targetId);
-    if (!kicker || !target || kicker.id === target.id) return;
+    if (!kick(socket.id) || !kicker || !target || kicker.id === target.id) return;
 
     const rawDx = target.x - kicker.x;
     const rawDy = target.y - kicker.y;
@@ -424,6 +499,7 @@ io.on('connection', (socket) => {
     if (!rawText) return;
 
     const activePlayer = players.get(socket.id);
+    if (!activePlayer) return;
     const cleanMessage = {
       id: socket.id,
       sender: activePlayer?.name || sanitizeName(payload?.sender),
@@ -431,16 +507,14 @@ io.on('connection', (socket) => {
       timestamp: Date.now()
     };
 
-    if (activePlayer) {
-      activePlayer.typingDraft = '';
-      io.emit('player:typing', { id: socket.id, name: activePlayer.name, text: '' });
-    }
+    typing(false);
     io.emit('chat:message', cleanMessage);
     logActivity(`${cleanMessage.sender}: "${cleanMessage.text}"`);
   });
 
   socket.on('disconnect', (reason) => {
     console.log(`[Socket.IO] Client disconnected: ${socket.id} (${reason})`);
+    clearTimeout(typingTimer);
     hostSockets.delete(socket.id);
     const leaving = players.get(socket.id);
     if (players.delete(socket.id)) {
@@ -451,6 +525,8 @@ io.on('connection', (socket) => {
   });
 });
 
-server.listen(PORT, '0.0.0.0', () => {
+if (require.main === module) server.listen(PORT, '0.0.0.0', () => {
   console.log(`2 A.M. Study Cafe server running at http://localhost:${PORT}`);
 });
+
+module.exports = { server, io };

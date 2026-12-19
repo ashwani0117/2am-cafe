@@ -234,6 +234,7 @@
   <aside id="host-panel" class="collapsed" aria-label="Owner Host Dashboard">
     <header class="panel-header">
       <span>Owner Host Dashboard 👑</span>
+      <button id="host-logout" type="button">Sign out</button>
       <button id="btn-host-min" type="button" aria-label="Minimize host panel">_</button>
     </header>
 
@@ -383,7 +384,7 @@
   <div id="tier-toast" class="tier-toast hidden" role="status" aria-live="polite"></div>
 
   <!-- Three.js (Pure 3D WebGL Engine) -->
-  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <script src="/vendor/three-r160.min.js"></script>
 
   <!-- Socket.IO Client -->
   <script src="/socket.io/socket.io.js"></script>
@@ -393,6 +394,7 @@
   <script src="avatar-builder.js"></script>
   <script src="voxel-avatar.js"></script>
   <script src="lofi-audio.js"></script>
+  <script src="navigation.js"></script>
   <script src="cafe3d.js"></script>
   <script src="main.js"></script>
 </body>

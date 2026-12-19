@@ -11,7 +11,7 @@
 
 const path = require('path');
 const http = require('http');
-const { budget, sessions, visitor } = require('./access');
+const { budget, sessions, visitor, actorFromCookie } = require('./access');
 const express = require('express');
 const { Server } = require('socket.io');
 const store = require('./store');
@@ -77,7 +77,7 @@ function logActivity(text) {
 }
 
 app.use(express.json({ limit: '16kb' }));
-app.use('/api', visitor, (req, res, next) => {
+app.use('/api', visitor, store.withVisitor, (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   if (req.method === 'GET') return next();
   const origin = req.headers.origin;
@@ -121,6 +121,27 @@ app.get('/health', (_req, res) => {
 // ---------------------------------------------------------------------------
 // Phase 3 & 4 REST API: Tasks, Coffee Badges, Tiers, Desk & Shop
 // ---------------------------------------------------------------------------
+function studyRequest(req,res) {
+  const input = req.method === 'POST' ? { ...req.body } : null;
+  if (input?.action === 'save') {
+    input.name = sanitizeName(input.name);
+    input.avatar = sanitizeAvatar(input.avatar);
+  }
+  try {
+    // Only invalidate caches. No private timer, wallet or mailbox goes on the wire.
+    const result = store.studyAction(req.actor, input, (key, revision) => {
+      if (revision) io.emit('state:revision', revision);
+      (key ? io.to('visitor:' + key) : io).emit('study:refresh');
+    });
+    res.json(result);
+  } catch (error) {
+    if (!error.studyError) throw error;
+    res.status(409).json({error:error.message});
+  }
+}
+app.get('/api/study',studyRequest);
+app.post('/api/study',studyRequest);
+
 app.get('/api/state', (_req, res) => {
   res.json(store.getState());
 });
@@ -357,7 +378,30 @@ function sanitizeAvatar(raw) {
   };
 }
 
+const rooftop = require('./roof')(io, players);
+const departures = new Map();
 io.on('connection', (socket) => {
+  rooftop(socket);
+  const actor = actorFromCookie(socket.request);
+  if (actor) {
+    const room = 'visitor:' + actor;
+    socket.join(room);
+    clearTimeout(departures.get(actor));
+    departures.delete(actor);
+    socket.on('disconnect', () => {
+      if (io.sockets.adapter.rooms.has(room)) return;
+      const timer = setTimeout(() => {
+        departures.delete(actor);
+        try {
+          store.leaveTable(actor, () => io.emit('study:refresh'));
+        } catch {
+          console.error('Could not release study seat.');
+        }
+      },60000);
+      timer.unref();
+      departures.set(actor,timer);
+    });
+  }
   const validMove = tracker();
   const allowed = budget(40, 1000);
   const social = budget(8, 3000);

@@ -176,6 +176,7 @@ window.Cafe3D = (function () {
         const res = await fetch('/assets/cafe-map.json');
         this.mapData = await res.json();
         this.buildWorldFromTiled(this.mapData);
+        this.onSkyReady?.();
         this.spawnLocalAndNpc();
 
         window.CAFE_SCENE = this;
@@ -391,7 +392,20 @@ window.Cafe3D = (function () {
       this.buildPond3D(pondDecorData, W, H);
 
       // Build 3D Walls, Shoji Screens, Starry Windows & Tall Bookshelves
+      this.shelfBoxes = [];
       this.buildArchitecture3D(furnData, groundData, W, H);
+      if (this.shelfBoxes.length) {
+        const shelves = new THREE.InstancedMesh(
+          new THREE.BoxGeometry(), new THREE.MeshLambertMaterial(), this.shelfBoxes.length
+        );
+        this.shelfBoxes.forEach(({matrix, color}, index) => {
+          shelves.setMatrixAt(index, matrix);
+          shelves.setColorAt(index, color);
+        });
+        shelves.castShadow = shelves.receiveShadow = true;
+        this.scene.add(shelves);
+      }
+      this.shelfBoxes = null;
 
       // Build 3D Study Desks & Chairs, Plush Sofas, Counter, Lanterns, Plants, Trees
       this.buildFurniture3D(furnData, W, H);
@@ -853,35 +867,26 @@ window.Cafe3D = (function () {
       const shelfGroup = new THREE.Group();
       shelfGroup.position.set(cx, 0, cz);
 
-      const frame = new THREE.Mesh(
-        new THREE.BoxGeometry(0.98, 2.35, 0.52),
-        new THREE.MeshLambertMaterial({ color: 0x45291c })
-      );
-      frame.position.y = 1.18;
-      frame.castShadow = true;
-      frame.receiveShadow = true;
-      shelfGroup.add(frame);
-
-      const bookColors = [0xd94f3d, 0xf4a261, 0x7ad7f0, 0x52b788, 0xf29cb8, 0x9bafc1];
-      [0.48, 1.08, 1.68].forEach((sy, rowIdx) => {
-        const ledge = new THREE.Mesh(
-          new THREE.BoxGeometry(0.9, 0.08, 0.56),
-          new THREE.MeshLambertMaterial({ color: 0x6b422e })
-        );
-        ledge.position.set(0, sy - 0.18, 0.02);
-        shelfGroup.add(ledge);
-
+      // Static boxes share a draw call. Keep a separate library target per shelf.
+      const box = (x, y, z, w, h, d, color) => this.shelfBoxes.push({
+        matrix: new THREE.Matrix4().makeScale(w, h, d).setPosition(cx + x, y, cz + z),
+        color: new THREE.Color(color)
+      });
+      box(0, 1.18, 0, 0.98, 2.35, 0.52, 0x45291c);
+      const colors = [0xd94f3d, 0xf4a261, 0x7ad7f0, 0x52b788, 0xf29cb8, 0x9bafc1];
+      [0.48, 1.08, 1.68].forEach((sy, row) => {
+        box(0, sy - 0.18, 0.02, 0.9, 0.08, 0.56, 0x6b422e);
         for (let b = 0; b < 4; b++) {
-          const bh = 0.28 + ((b + rowIdx) % 2) * 0.08;
-          const book = new THREE.Mesh(
-            new THREE.BoxGeometry(0.18, bh, 0.44),
-            new THREE.MeshLambertMaterial({ color: bookColors[(b + rowIdx * 2) % bookColors.length] })
-          );
-          book.position.set(-0.32 + b * 0.21, sy - 0.14 + bh / 2, 0.06);
-          shelfGroup.add(book);
+          const h = 0.28 + ((b + row) % 2) * 0.08;
+          box(-0.32 + b * 0.21, sy - 0.14 + h / 2, 0.06, 0.18, h, 0.44, colors[(b + row * 2) % 6]);
         }
       });
 
+      const hit = new THREE.Mesh(new THREE.BoxGeometry(1,2.4,.6),new THREE.MeshBasicMaterial({visible:false}));
+      hit.position.y=1.2;
+      hit.userData={kind:'library',label:'Engineering library'};
+      shelfGroup.add(hit);
+      this.clickables.push(hit);
       this.scene.add(shelfGroup);
     }
 
@@ -1243,7 +1248,7 @@ window.Cafe3D = (function () {
       const oldLabel = this.localPlayer.userData.labelEl;
       if (oldLabel) oldLabel.remove();
 
-      this.scene.remove(this.localPlayer);
+      releaseCafeMesh(this.localPlayer);
       this.localPlayer = window.VoxelAvatar3D.createAvatarMesh(profile.avatar);
       this.localPlayer.position.copy(pos);
       this.localPlayer.rotation.y = rot;
@@ -1261,8 +1266,11 @@ window.Cafe3D = (function () {
     // Persistent Friend Buddies (Divya, Yuri, Michael, JJ + custom)
     // -------------------------------------------------------------------------
     syncFriendBuddies(list) {
+      const signature = JSON.stringify(list);
+      if (this.buddyKey === signature) return;
+      this.buddyKey = signature;
       this.friendBuddies.forEach((b) => {
-        this.scene.remove(b.mesh);
+        releaseCafeMesh(b.mesh);
         if (b.labelEl) b.labelEl.remove();
         const idx = this.clickables.indexOf(b.hit);
         if (idx !== -1) this.clickables.splice(idx, 1);
@@ -1331,7 +1339,7 @@ window.Cafe3D = (function () {
 
       if (existing) {
         const pos = existing.mesh.position.clone();
-        this.scene.remove(existing.mesh);
+        releaseCafeMesh(existing.mesh);
         const idx = this.clickables.indexOf(existing.hit);
         if (idx !== -1) this.clickables.splice(idx, 1);
 
@@ -1404,7 +1412,7 @@ window.Cafe3D = (function () {
     removeRemotePlayer(id) {
       const r = this.remotePlayers.get(id);
       if (!r) return;
-      this.scene.remove(r.mesh);
+      releaseCafeMesh(r.mesh);
       if (r.labelEl) r.labelEl.remove();
       const idx = this.clickables.indexOf(r.hit);
       if (idx !== -1) this.clickables.splice(idx, 1);
@@ -1423,8 +1431,11 @@ window.Cafe3D = (function () {
     // Desk Ownership, 3D Decorations & Sticky Notes
     // -------------------------------------------------------------------------
     syncDeskVisuals(state) {
+      const signature = JSON.stringify([state?.ownedDesk,state?.placedDecor]);
+      if (this.decorKey === signature) return;
+      this.decorKey = signature;
       while (this.deskDecorGroup.children.length) {
-        this.deskDecorGroup.remove(this.deskDecorGroup.children[0]);
+        releaseCafeMesh(this.deskDecorGroup.children[0]);
       }
       if (this.ownedDeskBadgeEl) {
         this.ownedDeskBadgeEl.remove();
@@ -1513,6 +1524,9 @@ window.Cafe3D = (function () {
     }
 
     syncDeskNotes(notes) {
+      const signature = JSON.stringify(notes);
+      if (this.notesKey === signature) return;
+      this.notesKey = signature;
       this.deskNoteBadges.forEach((entry) => entry.el.remove());
       this.deskNoteBadges.clear();
       if (!Array.isArray(notes)) return;
@@ -1943,6 +1957,8 @@ window.Cafe3D = (function () {
         if (!hit) return;
 
         const ud = hit.object.userData || {};
+        if (ud.kind === 'library') return window.CAFE_UI.openStudy('Library');
+        if (ud.kind === 'gauri-npc') return window.CAFE_UI.openStudy('Gauri');
         if (ud.kind === 'pond') {
           this.spawnWaterRipple(hit.point.x, hit.point.z);
           return;
@@ -1955,7 +1971,7 @@ window.Cafe3D = (function () {
           ud.light.intensity = 8;
           return;
         }
-        if (ud.kind === 'counter' || ud.kind === 'gauri-npc') {
+        if (ud.kind === 'counter') {
           if (window.CAFE_UI?.onCounterInteract) window.CAFE_UI.onCounterInteract();
           return;
         }
@@ -2005,6 +2021,7 @@ window.Cafe3D = (function () {
     }
 
     raycastFromPointer(e) {
+      if (this.sideRoom) return null;
       const rect = this.renderer.domElement.getBoundingClientRect();
       this.pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this.pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -2032,6 +2049,7 @@ window.Cafe3D = (function () {
       const frameTime = Math.min(.25, this.clock.getDelta());
       const dt = Math.min(.05, frameTime);
       const elapsed = this.clock.elapsedTime;
+      if (this.sideRoom) return this.sideRoom.render(dt,elapsed);
       this.atmosphere?.update(dt, this.raining && !this.reducedMotion);
       const animate = (mesh, state) => window.VoxelAvatar3D.animateAvatar(
         mesh, state, this.reducedMotion ? 0 : elapsed, dt, this.reducedMotion);

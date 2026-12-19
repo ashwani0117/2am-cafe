@@ -378,7 +378,7 @@
     mentorTopic, mentorName, projectName, projectStack
   ];
   window.CAFE_UI = {
-    isTyping: () => !avatarModal.classList.contains('hidden') ||
+    isTyping: () => document.getElementById('study-book').open || !avatarModal.classList.contains('hidden') ||
       !hostLoginModal.classList.contains('hidden') || document.activeElement.matches('input,textarea,select'),
     onCounterInteract: () => claimWelcomeCoffee(true),
     onHoverZone: (info) => {
@@ -610,6 +610,7 @@
   function renderCafeState(state) {
     if (state.revision < cafeState?.revision) return;
     cafeState = state;
+    if(state.personal) journal.refresh();
     window.CAFE_STATE = state;
     game.registry.set('welcomeCoffeeClaimed', state.claimedWelcomeCoffee);
 
@@ -1727,6 +1728,7 @@
 
     try {
       localStorage.setItem('2am_profile', JSON.stringify(currentProfile));
+      if (!isHostMode) journal.updateAvatar();
     } catch (_e) {
       // ignore storage errors
     }
@@ -1972,7 +1974,9 @@
 
   btnNightMode.addEventListener('click', () => {
     if (!window.CAFE_SCENE || !window.CAFE_SCENE.toggleNightMode) return;
+    setCycle(false);
     const isNight = window.CAFE_SCENE.toggleNightMode();
+    localStorage.setItem('cafe-night', isNight ? 'on' : 'off');
     btnNightMode.classList.toggle('active', isNight);
     btnNightMode.textContent = isNight ? '2 A.M. 🌙' : 'Day ☀️';
   });
@@ -2081,6 +2085,39 @@
   window.CAFE_UI.seated = sitting => { stand.hidden = !sitting; };
   stand.addEventListener('click', () => window.CAFE_SCENE?.standUpIfSitting());
   const scene = window.Cafe3D.mount(gameContainer, worldLabels);
+  const cycle = document.getElementById('cycle');
+  let liveSky = localStorage.getItem('cafe-cycle') === 'on';
+  function syncSky() {
+    if (!liveSky || !scene.atmosphere) return;
+    // Six five-minute intervals in a café day, with a longer night.
+    const slot = Math.floor((window.CAFE_UI.serverTime?.() ?? Date.now()) / 300000);
+    if (scene.nightMode !== (slot % 6 < 4)) scene.toggleNightMode();
+    scene.raining = [0, 2, 5].includes(slot % 7);
+    btnNightMode.classList.toggle('active', scene.nightMode);
+    btnNightMode.textContent = scene.nightMode ? '2 A.M. 🌙' : 'Day ☀️';
+    updatePreferences();
+  }
+  function setCycle(enabled) {
+    if (!enabled && liveSky) {
+      localStorage.setItem('cafe-night', scene.nightMode ? 'on' : 'off');
+      localStorage.setItem('cafe-rain', scene.raining ? 'on' : 'off');
+    }
+    liveSky = enabled;
+    localStorage.setItem('cafe-cycle', enabled ? 'on' : 'off');
+    cycle.setAttribute('aria-pressed', String(enabled));
+    syncSky();
+  }
+  cycle.addEventListener('click', () => setCycle(!liveSky));
+  cycle.setAttribute('aria-pressed', String(liveSky));
+  scene.onSkyReady = () => {
+    if (!liveSky && localStorage.getItem('cafe-night') === 'off' && scene.nightMode) {
+      scene.toggleNightMode();
+      btnNightMode.classList.remove('active');
+      btnNightMode.textContent = 'Day ☀️';
+    }
+    syncSky();
+  };
+  setInterval(syncSky, 5000);
   function updatePreferences() {
     const reduced = scene.reducedMotion;
     motion.setAttribute('aria-pressed', String(reduced));
@@ -2094,6 +2131,7 @@
     updatePreferences();
   });
   rain.addEventListener('click', () => {
+    setCycle(false);
     scene.raining = !scene.raining;
     localStorage.setItem('cafe-rain', scene.raining ? 'on' : 'off');
     updatePreferences();
@@ -2109,5 +2147,22 @@
     } else scene._audioCtx?.resume();
   });
   updatePreferences();
+  const journal=mountStudy({
+    scene,socket,toast:showToast,reload:fetchState,claim:claimWelcomeCoffee,
+    closeMenus:()=>{
+      showTools(false);
+      for(const close of [setTasksOpen,setShopOpen,setNotesOpen,setRanksOpen,setHostOpen,setChatOpen]) close(false);
+    },
+    restore(profile){
+      if(isHostMode)return;
+      currentProfile={name:profile.name,avatar:profile.avatar};
+      window.CAFE_PROFILE=currentProfile;
+      chatHeaderLabel.textContent='Cafe Chat ('+profile.name+')';
+      if(!avatarModal.classList.contains('hidden'))setAvatarModalOpen(true);
+      if(scene.localPlayer)scene.applyLocalProfile(currentProfile);
+      if(socketConnected && hasJoined)socket.emit('player:update',currentProfile);
+    }
+  });
+  window.CAFE_UI.openStudy=journal.open;
   fetchState();
 })();

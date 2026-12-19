@@ -12,6 +12,51 @@
 const crypto = require('crypto');
 const storage = require('./storage');
 const writeStore = storage.write;
+const study = require('./study');
+const { AsyncLocalStorage } = require('node:async_hooks');
+const visitor = new AsyncLocalStorage();
+function withVisitor(req, res, next) {
+  visitor.run(req.actor, next);
+}
+function walletFor(data, actor = visitor.getStore()) {
+  return data.profiles?.[actor] || data;
+}
+
+function leaveTable(actor, notify) {
+  const data=readStore();
+  if (!data.table?.members.includes(actor)) return;
+  study.settle(data,Date.now());
+  if (data.table) study.act(data, actor,{action:'leave',id:data.table.id},Date.now());
+  writeStore(data);
+  notify();
+}
+
+function studyAction(actor, input, notify) {
+  const data = readStore();
+  const now = Date.now();
+  const changed = study.settle(data, now);
+  if (changed) {
+    writeStore(data);
+    notify(null, data.revision);
+  }
+  if (input) {
+    const atTable = () => data.table?.members.includes(actor);
+    const joined = atTable();
+    study.act(data, actor, input, now);
+    writeStore(data);
+    if ((joined || atTable()) && !['theme','send','mail','block','unblock','dismiss'].includes(input.action)) {
+      notify();
+    } else {
+      notify(actor);
+      if (input.action === 'send') {
+        const recipient = Object.keys(data.profiles).find(key => data.profiles[key].id === input.to);
+        if (recipient) notify(recipient);
+      }
+    }
+  }
+  return study.view(data,actor,now);
+}
+
 
 const VALID_TOPICS = [
   'Theory of Computation',
@@ -305,7 +350,11 @@ function getTierInfo(totalCoffees) {
 
 function buildLeaderboards(data) {
   const stats = data.studentStats || {};
-  const students = Object.entries(stats)
+  // Preserve legacy rows. Display names are not profile identifiers.
+  const personal = Object.values(data.profiles || {})
+    .filter(p => p.totalCoffees > 0)
+    .map(p => [p.name, { coffees: p.totalCoffees, tasksDone: p.tasksDone }]);
+  const students = Object.entries(stats).concat(personal)
     .map(([name, info]) => {
       const coffees = Number(info?.coffees) || 0;
       const tasksDone = Number(info?.tasksDone) || 0;
@@ -334,15 +383,17 @@ function buildLeaderboards(data) {
 }
 
 function buildPublicState(data) {
-  const { tier, nextTier } = getTierInfo(data.totalCoffees);
+  const wallet = walletFor(data);
+  const { tier, nextTier } = getTierInfo(wallet.totalCoffees);
   return {
     revision: data.revision,
-    totalCoffees: data.totalCoffees,
-    coffeeBalance: data.coffeeBalance,
-    claimedWelcomeCoffee: data.claimedWelcomeCoffee,
-    ownedDesk: data.ownedDesk,
-    unlockedDecor: data.unlockedDecor,
-    placedDecor: data.placedDecor,
+    personal: wallet !== data,
+    totalCoffees: wallet.totalCoffees,
+    coffeeBalance: wallet.coffeeBalance,
+    claimedWelcomeCoffee: wallet.claimedWelcomeCoffee,
+    ownedDesk: wallet.ownedDesk,
+    unlockedDecor: wallet.unlockedDecor,
+    placedDecor: wallet.placedDecor,
     desks: VALID_DESKS,
     decorCatalog: DECOR_CATALOG,
     friendAvatars: data.friendAvatars,
@@ -402,6 +453,7 @@ function creditStudent(data, studentName, addTaskCount = 0) {
 
 function completeTask(taskId, studentName = 'Gauri') {
   const data = readStore();
+  const wallet = walletFor(data, data.owners[taskId] || null);
   const task = data.tasks.find((t) => t.id === taskId);
   if (!task) {
     return { error: 'Task not found.' };
@@ -410,17 +462,18 @@ function completeTask(taskId, studentName = 'Gauri') {
     return { state: buildPublicState(data), newlyAwarded: false, unlockedTier: null };
   }
 
-  const prevTier = getTierInfo(data.totalCoffees).tier.name;
+  const prevTier = getTierInfo(wallet.totalCoffees).tier.name;
 
   task.completed = true;
   task.completedAt = Date.now();
-  data.totalCoffees += 1;
-  data.coffeeBalance += 1;
-  creditStudent(data, studentName, 1);
+  wallet.totalCoffees += 1;
+  wallet.coffeeBalance += 1;
+  if (wallet === data) creditStudent(data, studentName, 1);
+  else wallet.tasksDone = (wallet.tasksDone || 0) + 1;
   writeStore(data);
 
   const nextState = buildPublicState(data);
-  const unlockedTier = nextState.tier.name !== prevTier ? nextState.tier : null;
+  const unlockedTier = wallet === walletFor(data) && nextState.tier.name !== prevTier ? nextState.tier : null;
 
   return {
     state: nextState,
@@ -443,19 +496,20 @@ function deleteTask(taskId) {
 
 function claimWelcomeCoffee(studentName = 'Gauri') {
   const data = readStore();
-  if (data.claimedWelcomeCoffee) {
+  const wallet = walletFor(data);
+  if (wallet.claimedWelcomeCoffee) {
     return { state: buildPublicState(data), newlyAwarded: false, unlockedTier: null };
   }
 
-  const prevTier = getTierInfo(data.totalCoffees).tier.name;
-  data.claimedWelcomeCoffee = true;
-  data.totalCoffees += 1;
-  data.coffeeBalance += 1;
-  creditStudent(data, studentName, 0);
+  const prevTier = getTierInfo(wallet.totalCoffees).tier.name;
+  wallet.claimedWelcomeCoffee = true;
+  wallet.totalCoffees += 1;
+  wallet.coffeeBalance += 1;
+  if (wallet === data) creditStudent(data, studentName, 0);
   writeStore(data);
 
   const nextState = buildPublicState(data);
-  const unlockedTier = nextState.tier.name !== prevTier ? nextState.tier : null;
+  const unlockedTier = wallet === walletFor(data) && nextState.tier.name !== prevTier ? nextState.tier : null;
 
   return {
     state: nextState,
@@ -472,7 +526,8 @@ function claimDesk(deskName) {
     return { error: 'Unknown study desk.' };
   }
   const data = readStore();
-  data.ownedDesk = deskName;
+  const wallet = walletFor(data);
+  wallet.ownedDesk = deskName;
   writeStore(data);
   return { state: buildPublicState(data), deskName };
 }
@@ -483,21 +538,22 @@ function buyDecor(itemId) {
     return { error: 'Decoration item not found.' };
   }
   const data = readStore();
+  const wallet = walletFor(data);
 
-  if (data.unlockedDecor.includes(itemId)) {
+  if (wallet.unlockedDecor.includes(itemId)) {
     return { error: 'You already own this decoration.' };
   }
-  if (data.coffeeBalance < item.cost) {
-    return { error: `Need ${item.cost} ☕ (you have ${data.coffeeBalance} ☕).` };
+  if (wallet.coffeeBalance < item.cost) {
+    return { error: `Need ${item.cost} ☕ (you have ${wallet.coffeeBalance} ☕).` };
   }
 
-  data.coffeeBalance -= item.cost;
-  data.unlockedDecor.push(itemId);
+  wallet.coffeeBalance -= item.cost;
+  wallet.unlockedDecor.push(itemId);
 
   // Auto-place onto first open slot on the desk if available
-  const freeSlot = data.placedDecor.findIndex((s) => s === null);
+  const freeSlot = wallet.placedDecor.findIndex((s) => s === null);
   if (freeSlot !== -1) {
-    data.placedDecor[freeSlot] = itemId;
+    wallet.placedDecor[freeSlot] = itemId;
   }
 
   writeStore(data);
@@ -506,31 +562,32 @@ function buyDecor(itemId) {
 
 function equipDecor(itemId, slotIndex) {
   const data = readStore();
+  const wallet = walletFor(data);
 
   if (itemId === null) {
     if (slotIndex >= 0 && slotIndex < 3) {
-      data.placedDecor[slotIndex] = null;
+      wallet.placedDecor[slotIndex] = null;
       writeStore(data);
     }
     return { state: buildPublicState(data) };
   }
 
-  if (!data.unlockedDecor.includes(itemId)) {
+  if (!wallet.unlockedDecor.includes(itemId)) {
     return { error: 'Buy this decoration before placing it.' };
   }
 
   // Remove item from any previous slot so each item appears once cleanly
-  data.placedDecor = data.placedDecor.map((s) => (s === itemId ? null : s));
+  wallet.placedDecor = wallet.placedDecor.map((s) => (s === itemId ? null : s));
 
   let targetSlot = Number.isInteger(slotIndex) && slotIndex >= 0 && slotIndex < 3
     ? slotIndex
-    : data.placedDecor.findIndex((s) => s === null);
+    : wallet.placedDecor.findIndex((s) => s === null);
 
   if (targetSlot === -1) {
     targetSlot = 0; // replace slot 0 if all 3 slots are occupied
   }
 
-  data.placedDecor[targetSlot] = itemId;
+  wallet.placedDecor[targetSlot] = itemId;
   writeStore(data);
   return { state: buildPublicState(data), placedSlot: targetSlot };
 }
@@ -747,6 +804,7 @@ function updateBigScreen({ mode, leaderboardTab, message }) {
 }
 
 module.exports = {
+  studyAction, leaveTable, withVisitor,
   canEdit,
   getState,
   addTask,

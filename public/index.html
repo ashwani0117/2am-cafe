@@ -14,6 +14,7 @@
 
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="cafe.css" />
+  <link rel="stylesheet" href="study.css" />
 </head>
 <body>
   <main id="game-container" aria-label="2 A.M. 3D Study Cafe"></main>
@@ -79,11 +80,13 @@
       <button id="btn-install-app" type="button" class="install-btn hidden" title="Install 2 A.M. as a standalone desktop/mobile app">
         Install App
       </button>
+      <button id="cycle" type="button" aria-pressed="false">Live sky</button>
       <button id="rain" type="button" aria-pressed="true">Rain</button>
       <button id="motion" type="button" aria-pressed="false">Reduce motion</button>
       <button id="mute" type="button" aria-pressed="false">Mute audio</button>
     </div>
     <div id="cafe-dock">
+      <button id="open-study" type="button" aria-haspopup="dialog">Study</button>
       <button id="btn-avatar-open" type="button" title="Customize your avatar or switch character">
         Avatar
       </button>
@@ -98,6 +101,13 @@
       <button type="button" id="stand" hidden>Stand</button>
     </div>
   </div>
+
+  <dialog id="study-book" aria-labelledby="study-title">
+    <header><h2 id="study-title">☾ Night journal</h2><button type="button" aria-label="Back to café">×</button></header>
+    <nav aria-label="Journal pages"></nav>
+    <section></section>
+    <output role="status"></output>
+  </dialog>
 
   <!-- Left Study Tasks, Coffee Badges & Membership Tiers Drawer -->
   <aside id="tasks-panel" class="collapsed" aria-label="Engineering Study Tasks & Coffee Badges">
@@ -402,6 +412,8 @@
   <script src="navigation.js"></script>
   <script src="atmosphere.js"></script>
   <script src="controls.js"></script>
+  <script src="spaces.js"></script>
+  <script src="study.js"></script>
   <script src="cafe3d.js"></script>
   <script src="main.js"></script>
 </body>

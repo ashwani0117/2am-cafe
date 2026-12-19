@@ -14,7 +14,10 @@ function validate(data) {
       !count(data.coffeeBalance ?? 0) || !count(data.revision ?? 0) ||
       collections.some(k => k in data && (!Array.isArray(data[k]) ||
         data[k].some(item => !record(item) || typeof item.id !== 'string'))) ||
-      ['owners', 'voters', 'studentStats', 'bigScreen'].some(k => k in data && !record(data[k])) ||
+      ['owners', 'voters', 'studentStats', 'bigScreen', 'profiles'].some(k => k in data && !record(data[k])) ||
+      Object.values(data.profiles || {}).some(p => !record(p) ||
+        ![p.totalCoffees,p.coffeeBalance,p.minutes,p.sent,p.sessions,p.together].every(count) ||
+        ![p.inbox,p.blocked,p.placedDecor,p.unlockedDecor].every(Array.isArray)) ||
       ['placedDecor', 'unlockedDecor'].some(k => k in data && !Array.isArray(data[k]))) {
     throw new Error('Invalid café data');
   }

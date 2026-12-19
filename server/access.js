@@ -38,6 +38,11 @@ function sessions(onRevoke, lifetime = 8 * 3600000) {
   return { issue, valid, revoke };
 }
 
+function actorFromCookie(req) {
+  const cookie = req.headers.cookie?.match(/(?:^|; *)cafeVisitor=([a-f0-9]{64})(?:;|$)/);
+  return cookie && crypto.createHash('sha256').update(cookie[1]).digest('hex');
+}
+
 function visitor(req, res, next) {
   const cookie = req.headers.cookie?.match(/(?:^|; *)cafeVisitor=([a-f0-9]{64})(?:;|$)/);
   const id = cookie?.[1] || crypto.randomBytes(32).toString('hex');
@@ -48,4 +53,4 @@ function visitor(req, res, next) {
   next();
 }
 
-module.exports = { budget, sessions, visitor };
+module.exports = { budget, sessions, visitor, actorFromCookie };

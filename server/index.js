@@ -101,6 +101,12 @@ function requireEditor(req, res, next) {
   res.status(403).json({ error: 'Only the creator or café host can edit this.' });
 }
 
+const fontDir = path.dirname(require.resolve('@fontsource/pixelify-sans'));
+for (const weight of [400,700]) {
+  app.get('/vendor/pixel-' + weight + '.woff2', (req,res) =>
+    res.sendFile(path.join(fontDir, 'files', 'pixelify-sans-latin-' + weight + '-normal.woff2')));
+}
+app.get('/vendor/pixel-LICENSE', (req,res) => res.sendFile(path.join(fontDir, 'LICENSE')));
 const threeDir = path.dirname(require.resolve('three'));
 app.get('/vendor/three-r160.min.js', (req, res) => res.sendFile(path.join(threeDir, 'three.min.js')));
 app.get('/vendor/three-LICENSE', (req, res) => res.sendFile(path.join(threeDir, '..', 'LICENSE')));

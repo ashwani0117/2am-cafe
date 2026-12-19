@@ -38,8 +38,8 @@ window.Cafe3D = (function () {
       this.labelsOverlay = labelsOverlayEl;
 
       this.scene = new THREE.Scene();
-      this.scene.background = new THREE.Color(0x0b091a);
-      this.scene.fog = new THREE.FogExp2(0x0b091a, 0.016);
+      this.scene.background = new THREE.Color(0x191638);
+      this.scene.fog = new THREE.FogExp2(0x191638, 0.016);
 
       const w = containerEl.clientWidth || window.innerWidth;
       const h = containerEl.clientHeight || window.innerHeight;
@@ -47,20 +47,23 @@ window.Cafe3D = (function () {
 
       this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
       this.renderer.setSize(w, h);
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       containerEl.innerHTML = '';
       containerEl.appendChild(this.renderer.domElement);
 
       // Orbit / Follow Camera State
-      this.camYaw = 0.25;
-      this.camPitch = 0.68; // ~39 deg downward angle
-      this.camDist = 11.5;
+      this.camYaw = 0.15;
+      this.camPitch = this.pitchGoal = 0.55; // ~39 deg downward angle
+      this.camDist = this.zoomGoal = 12;
       this.camTarget = new THREE.Vector3(12, 0.8, 10);
       this.overviewMode = false;
       this.boundsVisible = false;
       this.nightMode = true;
+      this.raining = localStorage.getItem('cafe-rain') !== 'off';
+      this.reducedMotion = localStorage.getItem('cafe-motion') === 'reduce' ||
+        (!localStorage.getItem('cafe-motion') && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
       // World state
       this.mapData = null;
@@ -107,6 +110,7 @@ window.Cafe3D = (function () {
       this.moveTarget = null;
       this.pendingSeat = null;
       this.isSitting = false;
+      window.CAFE_UI?.seated?.(false);
       this.sitMode = null;
       this.activeDeskName = null;
       this.facing = 'down';
@@ -125,16 +129,16 @@ window.Cafe3D = (function () {
     }
 
     initLights() {
-      this.ambientLight = new THREE.AmbientLight(0x8c96c6, 0.72);
+      this.ambientLight = new THREE.AmbientLight(0xffd1b0, 1.04);
       this.scene.add(this.ambientLight);
 
-      this.hemiLight = new THREE.HemisphereLight(0x6373b5, 0x3b261d, 0.55);
+      this.hemiLight = new THREE.HemisphereLight(0x9caef8, 0x784536, 0.8);
       this.scene.add(this.hemiLight);
 
       this.dirLight = new THREE.DirectionalLight(0xc7d2fe, 0.75);
       this.dirLight.position.set(16, 28, 12);
       this.dirLight.castShadow = true;
-      this.dirLight.shadow.mapSize.set(2048, 2048);
+      this.dirLight.shadow.mapSize.set(1024, 1024);
       this.dirLight.shadow.camera.near = 2;
       this.dirLight.shadow.camera.far = 75;
       this.dirLight.shadow.camera.left = -30;
@@ -400,6 +404,7 @@ window.Cafe3D = (function () {
 
       // 2 A.M. Fireflies above garden & pond
       this.spawnFireflies3D();
+      this.atmosphere = buildAtmosphere(this, makePixelTex);
     }
 
     buildOwnerBigScreen3D() {
@@ -645,7 +650,7 @@ window.Cafe3D = (function () {
       });
 
       this.groupBadgePos = new THREE.Vector3(cx, 1.95, cz);
-      this.groupBadgeEl = this.createWorldLabel('👥 Group Study Table (4/4)', 'desk-owner');
+      this.groupBadgeEl = this.createWorldLabel('Group table · 4 seats', 'desk-owner');
     }
 
     gatherGroupStudy() {
@@ -662,7 +667,7 @@ window.Cafe3D = (function () {
           b.sitState = 'sit-desk';
         });
         if (this.groupBadgeEl) {
-          this.groupBadgeEl.textContent = '👥 Group Study LIVE (4/4) 🔥';
+          this.groupBadgeEl.textContent = `Study buddies · ${Math.min(4,buddies.length)}/4`;
         }
         this.showFloatingNote(24.5, 2.2, 12.2, 'Group Study Session Started! 📚', '#52b788');
       } else {
@@ -677,7 +682,7 @@ window.Cafe3D = (function () {
           b.sitState = isSofa ? 'sit-sofa' : 'sit-desk';
         });
         if (this.groupBadgeEl) {
-          this.groupBadgeEl.textContent = '👥 Group Study Table (4 seats)';
+          this.groupBadgeEl.textContent = 'Group table · 4 seats';
         }
       }
       return this.groupSessionActive;
@@ -970,7 +975,7 @@ window.Cafe3D = (function () {
         notebook.position.set(-0.52, 0.86, 0.08);
 
         // Warm desk lamp pool
-        const lampLight = new THREE.PointLight(0xffb703, 0.65, 4.5, 2);
+        const lampLight = new THREE.PointLight(0xffb34d, 2.4, 4.5, 2);
         lampLight.position.set(d.x + d.w - 0.3, 1.35, d.z + 0.45);
         this.scene.add(lampLight);
         this.deskLights.push(lampLight);
@@ -1119,10 +1124,10 @@ window.Cafe3D = (function () {
       cap.rotation.y = Math.PI / 4;
       cap.position.y = 1.44;
 
-      const light = new THREE.PointLight(0xf4a261, 1.25, 7.5, 1.7);
+      const light = new THREE.PointLight(0xffaa55, 3, 7.5, 1.7);
       light.position.set(cx, 1.2, cz);
       this.scene.add(light);
-      this.lanternLights.push({ light, baseIntensity: 1.25, phase: cx + cz });
+      this.lanternLights.push({ light, baseIntensity: 3, phase: cx + cz });
 
       const hit = new THREE.Mesh(
         new THREE.BoxGeometry(0.7, 1.6, 0.7),
@@ -1543,6 +1548,7 @@ window.Cafe3D = (function () {
       this.targetRing.visible = false;
       this.localPlayer.position.set(player.x / TILE, 0, player.y / TILE);
       this.isSitting = player.isSitting;
+      window.CAFE_UI?.seated?.(this.isSitting);
       this.sitMode = player.sitMode;
       this.activeDeskName = player.activeDeskName;
       this.facing = player.facing;
@@ -1551,6 +1557,7 @@ window.Cafe3D = (function () {
     standUpIfSitting() {
       if (!this.isSitting) return;
       this.isSitting = false;
+      window.CAFE_UI?.seated?.(false);
       this.sitMode = null;
       this.activeDeskName = null;
       this.emitMoveState(false, true);
@@ -1560,6 +1567,7 @@ window.Cafe3D = (function () {
       this.moveTarget = null;
       this.targetRing.visible = false;
       this.isSitting = true;
+      window.CAFE_UI?.seated?.(true);
       this.activeDeskName = seat.name;
 
       if (seat.kind === 'sofa') {
@@ -1662,6 +1670,7 @@ window.Cafe3D = (function () {
     }
 
     playCoffeeChime() {
+      if (this.muted) return;
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return;
@@ -1687,6 +1696,7 @@ window.Cafe3D = (function () {
     }
 
     playBoomSound() {
+      if (this.muted) return;
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return;
@@ -1809,13 +1819,16 @@ window.Cafe3D = (function () {
     // -------------------------------------------------------------------------
     toggleOverviewMode() {
       this.overviewMode = !this.overviewMode;
+      this.labelsOverlay.classList.toggle('overview', this.overviewMode);
+      this.scene.fog.density = this.overviewMode ? .004 : .016;
       if (this.overviewMode) {
-        this.camDist = 36;
-        this.camPitch = 0.85;
-        this.camTarget.set(26, 0, 19);
+        this.followZoom = this.zoomGoal;
+        this.followPitch = this.pitchGoal;
+        this.zoomGoal = Math.min(149, Math.max(55, 72 / this.camera.aspect));
+        this.pitchGoal = 1.28;
       } else {
-        this.camDist = 11.5;
-        this.camPitch = 0.68;
+        this.zoomGoal = this.followZoom;
+        this.pitchGoal = this.followPitch;
       }
       return this.overviewMode;
     }
@@ -1829,23 +1842,22 @@ window.Cafe3D = (function () {
     toggleNightMode() {
       this.nightMode = !this.nightMode;
       if (this.nightMode) {
-        this.scene.background.setHex(0x0b091a);
-        this.scene.fog.color.setHex(0x0b091a);
-        this.ambientLight.intensity = 0.72;
-        this.ambientLight.color.setHex(0x8c96c6);
+        this.scene.fog.color.setHex(0x191638);
+        this.ambientLight.intensity = 1.04;
+        this.ambientLight.color.setHex(0xffd1b0);
         this.dirLight.intensity = 0.75;
         this.dirLight.color.setHex(0xc7d2fe);
       } else {
-        this.scene.background.setHex(0x3a4a6e);
         this.scene.fog.color.setHex(0x3a4a6e);
         this.ambientLight.intensity = 1.2;
         this.ambientLight.color.setHex(0xfff1d6);
         this.dirLight.intensity = 1.35;
         this.dirLight.color.setHex(0xfff4d6);
       }
-      this.deskLights.forEach((l) => (l.intensity = this.nightMode ? 0.65 : 0.25));
-      this.lanternLights.forEach((l) => (l.baseIntensity = this.nightMode ? 1.25 : 0.35));
+      this.deskLights.forEach((l) => (l.intensity = this.nightMode ? 2.4 : 0.25));
+      this.lanternLights.forEach((l) => (l.baseIntensity = this.nightMode ? 3 : 0.35));
       this.fireflies.forEach((f) => (f.dot.visible = this.nightMode));
+      this.atmosphere.lighting(this.nightMode);
       return this.nightMode;
     }
 
@@ -1878,6 +1890,7 @@ window.Cafe3D = (function () {
         const h = this.container.clientHeight || window.innerHeight;
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
+        if (this.overviewMode) this.zoomGoal = Math.min(149, Math.max(55, 72 / this.camera.aspect));
         this.renderer.setSize(w, h);
       });
 
@@ -1904,19 +1917,7 @@ window.Cafe3D = (function () {
         this.keys[e.code] = false;
       });
 
-      let dragging = false;
-      let prevX = 0;
-      let prevY = 0;
-
-      dom.addEventListener('pointermove', (e) => {
-        if (dragging) {
-          this.camYaw -= (e.clientX - prevX) * 0.008;
-          this.camPitch = Math.max(0.24, Math.min(1.38, this.camPitch + (e.clientY - prevY) * 0.007));
-          prevX = e.clientX;
-          prevY = e.clientY;
-          return;
-        }
-
+      const hover = e => {
         const hit = this.raycastFromPointer(e);
         if (!hit) {
           this.hoverRing.visible = false;
@@ -1936,22 +1937,8 @@ window.Cafe3D = (function () {
         if (window.CAFE_UI?.onHoverZone) {
           window.CAFE_UI.onHoverZone({ label: infoLabel, walkable, tx, ty: tz });
         }
-      });
-
-      dom.addEventListener('pointerdown', (e) => {
-        if (document.activeElement && ['chat-input', 'task-title'].includes(document.activeElement.id)) {
-          document.activeElement.blur();
-        }
-
-        if (e.button === 2 || e.button === 1 || (e.button === 0 && this.keys['Space'])) {
-          dragging = true;
-          prevX = e.clientX;
-          prevY = e.clientY;
-          return;
-        }
-
-        if (e.button !== 0) return;
-
+      };
+      bindCafePointers(dom, this, e => {
         const hit = this.raycastFromPointer(e);
         if (!hit) return;
 
@@ -1965,7 +1952,7 @@ window.Cafe3D = (function () {
           return;
         }
         if (ud.kind === 'lantern') {
-          ud.light.intensity = 3.2;
+          ud.light.intensity = 8;
           return;
         }
         if (ud.kind === 'counter' || ud.kind === 'gauri-npc') {
@@ -2014,16 +2001,7 @@ window.Cafe3D = (function () {
         } else {
           this.showFloatingNote(hit.point.x, 1.0, hit.point.z, 'Blocked', '#d94f3d');
         }
-      });
-
-      window.addEventListener('pointerup', () => {
-        dragging = false;
-      });
-
-      dom.addEventListener('wheel', (e) => {
-        e.preventDefault();
-        this.camDist = Math.max(5.5, Math.min(44, this.camDist + e.deltaY * 0.015));
-      }, { passive: false });
+      }, hover);
     }
 
     raycastFromPointer(e) {
@@ -2051,28 +2029,33 @@ window.Cafe3D = (function () {
     // -------------------------------------------------------------------------
     animate() {
       requestAnimationFrame(() => this.animate());
-      const dt = Math.min(0.05, this.clock.getDelta());
+      const frameTime = Math.min(.25, this.clock.getDelta());
+      const dt = Math.min(.05, frameTime);
       const elapsed = this.clock.elapsedTime;
+      this.atmosphere?.update(dt, this.raining && !this.reducedMotion);
+      const animate = (mesh, state) => window.VoxelAvatar3D.animateAvatar(
+        mesh, state, this.reducedMotion ? 0 : elapsed, dt, this.reducedMotion);
+
 
       // 1. Koi fish swimming in 3D pond
       this.koiList.forEach((k) => {
-        const t = elapsed * k.speed + k.phase;
+        const t = (this.reducedMotion ? 0 : elapsed) * k.speed + k.phase;
         const nx = k.cx + Math.cos(t) * k.rx;
         const nz = k.cz + Math.sin(t) * k.rz;
         const dx = -Math.sin(t) * k.rx * k.speed;
         const dz = Math.cos(t) * k.rz * k.speed;
         k.group.position.set(nx, -0.1, nz);
         k.group.rotation.y = Math.atan2(-dz, dx);
-        k.tail.rotation.y = Math.sin(elapsed * 12 + k.phase) * 0.45;
+        k.tail.rotation.y = this.reducedMotion ? 0 : Math.sin(elapsed * 12 + k.phase) * 0.45;
       });
 
       // 2. Flickering lanterns & fireflies
       this.lanternLights.forEach((l) => {
-        const target = l.baseIntensity + Math.sin(elapsed * 3.2 + l.phase) * 0.18;
+        const target = l.baseIntensity + (this.reducedMotion ? 0 : Math.sin(elapsed * 3.2 + l.phase) * 0.18);
         l.light.intensity = THREE.MathUtils.lerp(l.light.intensity, target, 0.08);
       });
 
-      if (this.nightMode) {
+      if (this.nightMode && !this.reducedMotion) {
         this.fireflies.forEach((f) => {
           const t = elapsed * f.speed + f.phase;
           f.dot.position.set(f.bx + Math.cos(t) * 0.8, f.by + Math.sin(t * 1.4) * 0.35, f.bz + Math.sin(t) * 0.8);
@@ -2087,6 +2070,8 @@ window.Cafe3D = (function () {
         const p = r.age / r.maxAge;
         if (p >= 1) {
           this.scene.remove(r.mesh);
+          r.mesh.geometry.dispose();
+          r.mesh.material.dispose();
           this.ripples.splice(i, 1);
         } else {
           const s = 1 + p * (r.boom ? 5.5 : 4.0);
@@ -2149,7 +2134,9 @@ window.Cafe3D = (function () {
           if (this.isWalkable(cur.x + stepX, cur.z)) cur.x += stepX;
           if (this.isWalkable(cur.x, cur.z + stepZ)) cur.z += stepZ;
 
-          this.localPlayer.rotation.y = Math.atan2(stepX, stepZ);
+          const turn = Math.atan2(stepX, stepZ) - this.localPlayer.rotation.y;
+          this.localPlayer.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) *
+            (this.reducedMotion ? 1 : 1 - Math.exp(-18 * dt));
           if (Math.abs(stepX) > Math.abs(stepZ)) {
             this.facing = stepX < 0 ? 'left' : 'right';
           } else {
@@ -2165,48 +2152,52 @@ window.Cafe3D = (function () {
         const animState = this.isSitting
           ? (this.sitMode === 'sofa' ? 'sit-sofa' : 'sit-desk')
           : (movingNow ? 'walk' : 'idle');
-        window.VoxelAvatar3D.animateAvatar(this.localPlayer, animState, elapsed);
+        animate(this.localPlayer, animState);
 
         if (movingNow) this.emitMoveState(true, false);
         else if (this.wasMoving) this.emitMoveState(false, true);
         this.wasMoving = movingNow;
       } else if (this.localPlayer) {
         const animState = this.isSitting ? (this.sitMode === 'sofa' ? 'sit-sofa' : 'sit-desk') : 'idle';
-        window.VoxelAvatar3D.animateAvatar(this.localPlayer, animState, elapsed);
+        animate(this.localPlayer, animState);
       }
 
       // 5. Animate Gauri NPC, Friend Buddies (Divya, Yuri, Michael, JJ), & Remote Friends
       if (this.gauriNpc && this.gauriNpc.visible) {
-        window.VoxelAvatar3D.animateAvatar(this.gauriNpc, 'idle', elapsed);
+        animate(this.gauriNpc, 'idle');
       }
 
       this.friendBuddies.forEach((b) => {
-        window.VoxelAvatar3D.animateAvatar(b.mesh, b.sitState, elapsed);
+        animate(b.mesh, b.sitState);
       });
 
       this.remotePlayers.forEach((r) => {
         const dx = r.targetX - r.mesh.position.x;
         const dz = r.targetZ - r.mesh.position.z;
         const dist = Math.hypot(dx, dz);
-        r.mesh.position.x = THREE.MathUtils.lerp(r.mesh.position.x, r.targetX, 0.24);
-        r.mesh.position.z = THREE.MathUtils.lerp(r.mesh.position.z, r.targetZ, 0.24);
+        r.mesh.position.x = THREE.MathUtils.lerp(r.mesh.position.x, r.targetX, 1 - Math.exp(-16 * dt));
+        r.mesh.position.z = THREE.MathUtils.lerp(r.mesh.position.z, r.targetZ, 1 - Math.exp(-16 * dt));
 
         if (r.isSitting) {
           r.mesh.rotation.y = r.sitMode === 'sofa' ? 0 : Math.PI;
-          window.VoxelAvatar3D.animateAvatar(r.mesh, r.sitMode === 'sofa' ? 'sit-sofa' : 'sit-desk', elapsed);
+          animate(r.mesh, r.sitMode === 'sofa' ? 'sit-sofa' : 'sit-desk');
         } else if (r.isMoving || dist > 0.08) {
           if (dist > 0.04) r.mesh.rotation.y = Math.atan2(dx, dz);
-          window.VoxelAvatar3D.animateAvatar(r.mesh, 'walk', elapsed);
+          animate(r.mesh, 'walk');
         } else {
-          window.VoxelAvatar3D.animateAvatar(r.mesh, 'idle', elapsed);
+          animate(r.mesh, 'idle');
         }
       });
 
       // 6. Smooth Follow Camera
-      if (!this.overviewMode && this.localPlayer) {
-        this.camTarget.x = THREE.MathUtils.lerp(this.camTarget.x, this.localPlayer.position.x, 0.14);
-        this.camTarget.z = THREE.MathUtils.lerp(this.camTarget.z, this.localPlayer.position.z, 0.14);
-        this.camTarget.y = 0.9;
+      if (this.camTarget && this.localPlayer) {
+        const ease = this.reducedMotion ? 1 : 1 - Math.exp(-9 * frameTime);
+        const pos = this.localPlayer.position;
+        this.camTarget.x += ((this.overviewMode ? 26 : pos.x) - this.camTarget.x) * ease;
+        this.camTarget.z += ((this.overviewMode ? 19 : pos.z) - this.camTarget.z) * ease;
+        this.camTarget.y += ((this.overviewMode ? 0 : 1.3) - this.camTarget.y) * ease;
+        this.camDist += (this.zoomGoal - this.camDist) * ease;
+        this.camPitch += (this.pitchGoal - this.camPitch) * ease;
       }
       this.updateCameraTransform();
 

@@ -177,6 +177,9 @@
   let onlinePlayersCache = [];
   window.CAFE_PROFILE = currentProfile;
 
+  const sky = document.getElementById('avatar-sky');
+  cafePanorama(sky.getContext('2d'), sky.width, sky.height, true);
+
   const SEAT_NAMES = [
     'Window Desk #1', 'Window Desk #2', 'Window Desk #3',
     'Center Desk #4', 'Center Desk #5', 'Library Desk #6',
@@ -375,7 +378,8 @@
     mentorTopic, mentorName, projectName, projectStack
   ];
   window.CAFE_UI = {
-    isTyping: () => !avatarModal.classList.contains('hidden') || textInputs.includes(document.activeElement),
+    isTyping: () => !avatarModal.classList.contains('hidden') ||
+      !hostLoginModal.classList.contains('hidden') || document.activeElement.matches('input,textarea,select'),
     onCounterInteract: () => claimWelcomeCoffee(true),
     onHoverZone: (info) => {
       if (!zoneInspector || !info) return;
@@ -1510,6 +1514,7 @@
   }
 
   function setTasksOpen(open) {
+    if (open && innerWidth < 740) setChatOpen(false);
     tasksPanel.classList.toggle('collapsed', !open);
     btnTasksToggle.setAttribute('aria-expanded', String(open));
     btnTasksToggle.classList.toggle('active', open);
@@ -1570,6 +1575,9 @@
   }
 
   function setChatOpen(open) {
+    if (open && innerWidth < 740) {
+      for (const close of [setTasksOpen,setShopOpen,setNotesOpen,setRanksOpen,setHostOpen]) close(false);
+    }
     chatPanel.classList.toggle('collapsed', !open);
     btnChatToggle.setAttribute('aria-expanded', String(open));
     btnChatToggle.classList.toggle('active', open);
@@ -1610,7 +1618,7 @@
     btnGroupStudy.textContent = active ? 'Group LIVE 🔥' : 'Group 👥';
   });
 
-  btnChatToggle.classList.add('active');
+  setChatOpen(false);
   btnChatToggle.addEventListener('click', () => {
     setChatOpen(chatPanel.classList.contains('collapsed'));
   });
@@ -1620,7 +1628,7 @@
     if (!window.CAFE_SCENE) return;
     const isOverview = window.CAFE_SCENE.toggleOverviewMode();
     btnOverview.classList.toggle('active', isOverview);
-    btnOverview.textContent = isOverview ? 'Follow Gauri' : 'Overview';
+    btnOverview.textContent = isOverview ? 'Follow me' : 'Overview';
   });
 
   btnBounds.addEventListener('click', () => {
@@ -1772,7 +1780,7 @@
       mySocketId = socket.id;
       serverPill.classList.remove('offline');
       serverPill.classList.add('online');
-      serverLabel.textContent = 'Server OK';
+      serverLabel.textContent = 'Connected';
 
       joinCafe();
       if (hasConnected) fetchState();
@@ -1990,10 +1998,11 @@
 
   musicSelect.addEventListener('change', () => {
     const key = musicSelect.value;
+    window.LofiAudio.stop();
     if (key === 'off' || !SPOTIFY_TRACKS[key]) {
       spotifyPanel.classList.add('hidden');
       spotifyIframe.src = '';
-      if (window.LofiAudio) window.LofiAudio.stop();
+      if (key === 'local') window.LofiAudio.playTrack('coffee');
       return;
     }
 
@@ -2045,9 +2054,60 @@
     });
   }
 
-  // Mount the Pure 3D Three.js Study Cafe & load persisted state
-  if (window.Cafe3D) {
-    window.Cafe3D.mount(gameContainer, worldLabels);
+  const tools = document.getElementById('cafe-tools');
+  const menu = document.getElementById('btn-tools');
+  const stand = document.getElementById('stand');
+  const rain = document.getElementById('rain');
+  const motion = document.getElementById('motion');
+  const mute = document.getElementById('mute');
+  const touch = matchMedia('(pointer: coarse)');
+  if (touch.matches) zoneInspector.textContent = 'Tap to walk or sit · Drag to orbit · Pinch to zoom';
+  function showTools(open) {
+    if (open && innerWidth < 740) setChatOpen(false);
+    tools.hidden = !open;
+    menu.setAttribute('aria-expanded', String(open));
   }
+  menu.addEventListener('click', () => showTools(tools.hidden));
+  document.addEventListener('click', e => {
+    if (menu.contains(e.target)) return;
+    if (!tools.contains(e.target) || e.target.closest('button[aria-expanded]')) showTools(false);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !tools.hidden) {
+      showTools(false);
+      menu.focus();
+    }
+  });
+  window.CAFE_UI.seated = sitting => { stand.hidden = !sitting; };
+  stand.addEventListener('click', () => window.CAFE_SCENE?.standUpIfSitting());
+  const scene = window.Cafe3D.mount(gameContainer, worldLabels);
+  function updatePreferences() {
+    const reduced = scene.reducedMotion;
+    motion.setAttribute('aria-pressed', String(reduced));
+    rain.setAttribute('aria-pressed', String(scene.raining && !reduced));
+    rain.disabled = reduced;
+    document.body.classList.toggle('reduced', reduced);
+  }
+  motion.addEventListener('click', () => {
+    scene.reducedMotion = !scene.reducedMotion;
+    localStorage.setItem('cafe-motion', scene.reducedMotion ? 'reduce' : 'full');
+    updatePreferences();
+  });
+  rain.addEventListener('click', () => {
+    scene.raining = !scene.raining;
+    localStorage.setItem('cafe-rain', scene.raining ? 'on' : 'off');
+    updatePreferences();
+  });
+  mute.addEventListener('click', () => {
+    scene.muted = !scene.muted;
+    mute.setAttribute('aria-pressed', String(scene.muted));
+    musicSelect.disabled = scene.muted;
+    if (scene.muted) {
+      musicSelect.value = 'off';
+      musicSelect.dispatchEvent(new Event('change'));
+      scene._audioCtx?.suspend();
+    } else scene._audioCtx?.resume();
+  });
+  updatePreferences();
   fetchState();
 })();

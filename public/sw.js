@@ -5,11 +5,16 @@
  * /socket.io/* requests network-only for real-time multiplayer.
  */
 
-const CACHE_NAME = '2am-cafe-3d-v13';
+const CACHE_NAME = '2am-cafe-3d-v14';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/style.css',
+  '/cafe.css',
+  '/vendor/pixel-400.woff2',
+  '/vendor/pixel-700.woff2',
+  '/atmosphere.js',
+  '/controls.js',
   '/config.js',
   '/avatar-builder.js',
   '/voxel-avatar.js',

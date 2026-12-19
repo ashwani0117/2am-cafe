@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="theme-color" content="#17142e" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -12,15 +12,8 @@
   <link rel="icon" type="image/png" href="assets/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
 
-  <!-- Google Fonts: Pixelify Sans & Press Start 2P -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Press+Start+2P&display=swap"
-    rel="stylesheet"
-  />
-
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="cafe.css" />
 </head>
 <body>
   <main id="game-container" aria-label="2 A.M. 3D Study Cafe"></main>
@@ -28,13 +21,14 @@
 
   <!-- Top-Left Crisp Title Badge -->
   <div id="title-badge" class="title-badge">
+    <svg class="cup" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 9h15v2h4v6h-5v2h-2v2H6v-2H4v-2H3zm15 4v2h2v-2zM6 3h2v4H6zm5-2h2v5h-2zm5 3h2v3h-2z" fill-rule="evenodd"/></svg>
     <span class="brand-main">2 A.M.</span>
     <span class="brand-sub">Gauri's Study Cafe</span>
   </div>
 
   <!-- Bottom-Left Crisp Cursor Inspector -->
   <div id="zone-inspector" class="zone-inspector">
-    3D Mode: WASD / Click to walk • Right-drag to Orbit 360° • Wheel to Zoom • Click Desk/Sofa to sit
+    WASD to walk  ·  Right-drag to orbit  ·  Scroll to zoom
   </div>
 
   <!-- Top-Right Interactive Toolbar -->
@@ -44,59 +38,69 @@
       <span id="server-label">Connecting</span>
     </span>
     <span id="online-pill" class="pill" title="Friends currently in the cafe">
-      Online: <strong id="online-count">1</strong>
+      <strong id="online-count">1</strong> online
     </span>
-    <button id="btn-avatar-open" type="button" title="Customize your avatar or switch character">
-      Avatar
-    </button>
-    <button id="btn-tasks-toggle" type="button" class="active" aria-expanded="true" title="Toggle Study Tasks & Coffee Badges">
-      <span id="hud-tier-badge">🌙</span>
-      <span id="hud-tier-name">Night Owl</span>
-      <span class="coffee-count">☕ <span id="hud-coffee-count">0</span></span>
-    </button>
-    <button id="btn-shop-toggle" type="button" aria-expanded="false" title="Claim your personal desk & buy decorations">
-      Desk &amp; Shop (<span id="hud-balance-count">0</span>☕)
-    </button>
-    <button id="btn-notes-toggle" type="button" aria-expanded="false" title="Share & read engineering study notes at desks">
-      Notes (<span id="hud-notes-count">0</span>)
-    </button>
-    <button id="btn-ranks-toggle" type="button" aria-expanded="false" title="View Students, Topics, Mentors & Projects Leaderboards">
-      Ranks 🏆
-    </button>
-    <button id="btn-overview" type="button" title="Zoom out to inspect the entire pond & cafe">
-      Overview
-    </button>
-    <button id="btn-bounds" type="button" title="Highlight blocked pond/furniture bounds vs walkable floor">
-      Show Bounds
-    </button>
-    <button id="btn-kick" type="button" title="Joke-kick a nearby friend (or press K)">
-      Kick (K) 💥
-    </button>
-    <button id="btn-group-study" type="button" title="Gather 4 avatars around the Group Study Table">
-      Group 👥
-    </button>
-    <button id="btn-host-toggle" type="button" class="hidden" aria-expanded="false" title="Owner / Host Dashboard (only visible to Gauri)">
-      Host 👑
-    </button>
-    <button id="btn-night-mode" type="button" class="active" title="Toggle 2 A.M. Lantern Night Mode vs Day Mode">
-      2 A.M. 🌙
-    </button>
-    <select id="music-select" class="music-select" aria-label="Study music" title="Choose your BTS Spotify study track">
-      <option value="off">♪ Music: Off</option>
-      <option value="pied-piper">♪ Pied Piper — BTS</option>
-      <option value="telepathy">♪ Telepathy — BTS</option>
-      <option value="coffee">♪ Coffee — BTS</option>
-    </select>
-    <button id="btn-chat-toggle" type="button" aria-expanded="true" title="Show or hide chat box">
-      Chat
-    </button>
-    <button id="btn-install-app" type="button" class="install-btn hidden" title="Install 2 A.M. as a standalone desktop/mobile app">
-      Install App
-    </button>
+    <button id="btn-tools" type="button" aria-expanded="false" aria-controls="cafe-tools">☰ Menu</button>
+    <div id="cafe-tools" hidden>
+      <button id="btn-shop-toggle" type="button" aria-expanded="false" title="Claim your personal desk & buy decorations">
+        Desk &amp; Shop (<span id="hud-balance-count">0</span>☕)
+      </button>
+      <button id="btn-notes-toggle" type="button" aria-expanded="false" title="Share & read engineering study notes at desks">
+        Notes (<span id="hud-notes-count">0</span>)
+      </button>
+      <button id="btn-ranks-toggle" type="button" aria-expanded="false" title="View Students, Topics, Mentors & Projects Leaderboards">
+        Ranks 🏆
+      </button>
+      <button id="btn-overview" type="button" title="Zoom out to inspect the entire pond & cafe">
+        Overview
+      </button>
+      <button id="btn-bounds" type="button" title="Highlight blocked pond/furniture bounds vs walkable floor">
+        Show Bounds
+      </button>
+      <button id="btn-kick" type="button" title="Joke-kick a nearby friend (or press K)">
+        Kick (K) 💥
+      </button>
+      <button id="btn-group-study" type="button" title="Gather 4 avatars around the Group Study Table">
+        Group 👥
+      </button>
+      <button id="btn-host-toggle" type="button" class="hidden" aria-expanded="false" title="Owner / Host Dashboard (only visible to Gauri)">
+        Host 👑
+      </button>
+      <button id="btn-night-mode" type="button" class="active" title="Toggle 2 A.M. Lantern Night Mode vs Day Mode">
+        2 A.M. 🌙
+      </button>
+      <select id="music-select" class="music-select" aria-label="Study music" title="Choose café lo-fi or a Spotify track">
+        <option value="off">♪ Music: Off</option>
+        <option value="local">♪ Café lo-fi + rain</option>
+        <option value="pied-piper">♪ Pied Piper — BTS</option>
+        <option value="telepathy">♪ Telepathy — BTS</option>
+        <option value="coffee">♪ Coffee — BTS</option>
+      </select>
+      <button id="btn-install-app" type="button" class="install-btn hidden" title="Install 2 A.M. as a standalone desktop/mobile app">
+        Install App
+      </button>
+      <button id="rain" type="button" aria-pressed="true">Rain</button>
+      <button id="motion" type="button" aria-pressed="false">Reduce motion</button>
+      <button id="mute" type="button" aria-pressed="false">Mute audio</button>
+    </div>
+    <div id="cafe-dock">
+      <button id="btn-avatar-open" type="button" title="Customize your avatar or switch character">
+        Avatar
+      </button>
+      <button id="btn-tasks-toggle" type="button" aria-expanded="false" title="Toggle Study Tasks & Coffee Badges">
+        Tasks <span id="hud-tier-badge">🌙</span>
+        <span id="hud-tier-name">Night Owl</span>
+        <span class="coffee-count">☕ <span id="hud-coffee-count">0</span></span>
+      </button>
+      <button id="btn-chat-toggle" type="button" aria-expanded="false" title="Show or hide chat box">
+        Chat
+      </button>
+      <button type="button" id="stand" hidden>Stand</button>
+    </div>
   </div>
 
   <!-- Left Study Tasks, Coffee Badges & Membership Tiers Drawer -->
-  <aside id="tasks-panel" aria-label="Engineering Study Tasks & Coffee Badges">
+  <aside id="tasks-panel" class="collapsed" aria-label="Engineering Study Tasks & Coffee Badges">
     <header class="panel-header">
       <span>Study Tracker &amp; Badges</span>
       <button id="btn-tasks-min" type="button" aria-label="Minimize tasks">_</button>
@@ -291,7 +295,7 @@
   </div>
 
   <!-- Bottom-Right Pixel Chat Box -->
-  <section id="chat-panel" aria-label="Cafe chat">
+  <section id="chat-panel" class="collapsed" aria-label="Cafe chat">
     <header class="panel-header">
       <span>Cafe Chat (Gauri)</span>
       <button id="btn-chat-min" type="button" aria-label="Minimize chat">_</button>
@@ -313,20 +317,21 @@
   <div id="avatar-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="avatar-modal-title">
     <div class="modal-card">
       <header class="panel-header">
-        <span id="avatar-modal-title">2 A.M. — Create Your Cafe Avatar</span>
+        <span id="avatar-modal-title">Your café avatar</span>
         <button id="btn-avatar-close" type="button" aria-label="Close">×</button>
       </header>
 
       <div class="avatar-modal-body">
         <div class="avatar-preview-col">
           <div class="avatar-stage">
+            <canvas aria-hidden="true" id="avatar-sky" width="96" height="124"></canvas>
             <canvas id="avatar-preview" width="96" height="192"></canvas>
           </div>
           <button id="btn-avatar-random" type="button" class="btn-secondary">Randomize</button>
         </div>
 
         <div class="avatar-form-col">
-          <label class="field-label" for="avatar-target">Customize Who?</label>
+          <label class="field-label" for="avatar-target">Editing</label>
           <select id="avatar-target" class="avatar-target-select"></select>
 
           <label class="field-label" for="avatar-name">Name</label>
@@ -354,10 +359,10 @@
             <label>Accessory <select id="opt-accessory"></select></label>
           </div>
 
-          <p class="modal-hint">Customize your own avatar, or pick a friend preset (Divya, Yuri, Michael, JJ) to enter the cafe!</p>
+          <p class="modal-hint">You can change your look anytime.</p>
           <div class="modal-actions-row">
             <button id="btn-buddy-delete" type="button" class="btn-danger hidden">Remove</button>
-            <button id="btn-avatar-enter" type="submit" class="btn-primary">Enter Cafe</button>
+            <button id="btn-avatar-enter" type="submit" class="btn-primary">Enter café  →</button>
           </div>
         </div>
       </div>
@@ -395,6 +400,8 @@
   <script src="voxel-avatar.js"></script>
   <script src="lofi-audio.js"></script>
   <script src="navigation.js"></script>
+  <script src="atmosphere.js"></script>
+  <script src="controls.js"></script>
   <script src="cafe3d.js"></script>
   <script src="main.js"></script>
 </body>

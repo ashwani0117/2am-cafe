@@ -475,7 +475,23 @@ window.VoxelAvatar3D = (function () {
   /**
    * Animates a voxel character rig smoothly for walking, idle, desk typing, or sofa lounging.
    */
-  function animateAvatar(avatarGroup, state, timeSec) {
+  function animateAvatar(avatarGroup, state, timeSec, dt = 1/60, reduced = false) {
+    const rig = avatarGroup?.userData?.rig;
+    if (!rig) return;
+    const joints = rig.joints ||= [rig.leftLeg, rig.rightLeg, rig.leftArm, rig.rightArm, rig.head];
+    const last = rig.lastPose ||= new Float32Array(joints.length);
+    const y = rig.bodyRoot.position.y;
+    for (let i=0; i<joints.length; i++) last[i] = joints[i].rotation.x;
+    pose(avatarGroup, state, timeSec);
+    const blend = reduced ? 1 : 1 - Math.exp(-18*dt);
+    rig.bodyRoot.position.y = y + (rig.bodyRoot.position.y-y)*blend;
+    for (let i=0; i<joints.length; i++) {
+      const rotation = joints[i].rotation;
+      rotation.x = last[i]+(rotation.x-last[i])*blend;
+    }
+  }
+
+  function pose(avatarGroup, state, timeSec) {
     const rig = avatarGroup?.userData?.rig;
     if (!rig) return;
 

@@ -1,0 +1,202 @@
+#hud-toolbar #open-study {
+  background: #ffce88;
+  color: #24162c;
+  font-weight: 700;
+}
+#hud-toolbar #open-study.active {
+  background: #a4edc9;
+  color: #132338;
+}
+#study-book {
+  --paper: #201c39;
+  margin: auto;
+  width: min(448px, 94vw);
+  max-height: calc(100dvh - 32px);
+  background: var(--paper);
+  color: #ffefd5;
+  border: 2px solid #95715b;
+  border-radius: 16px;
+  box-shadow:
+    0 7px #120e24,
+    0 24px 74px #09051f88;
+}
+#study-book[open] {
+  display: flex;
+  flex-direction: column;
+}
+#study-book::backdrop {
+  background: #08061e80;
+}
+#study-book header,
+#study-book .study-row,
+#study-book form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#study-book header {
+  justify-content: space-between;
+  background: #302646;
+  padding: 8px 14px 8px 20px;
+}
+#study-book h2 {
+  font-size: 22px;
+  color: #ffd193;
+}
+#study-book nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 9px;
+  background: #17142c;
+}
+#study-book :is(button, select, input, textarea) {
+  font: inherit;
+  font-size: 15px;
+  color: inherit;
+  background: #342c53;
+  padding: 8px 12px;
+  border: 1px solid #675685;
+  border-radius: 8px;
+  min-height: 44px;
+  max-width: 100%;
+}
+#study-book :is(button, select) {
+  cursor: pointer;
+}
+#study-book header button {
+  font-size: 20px;
+  width: 44px;
+}
+#study-book nav button {
+  flex: 1;
+  padding: 5px 9px;
+  background: transparent;
+  border-color: transparent;
+}
+#study-book button:is(:hover, [aria-pressed='true']) {
+  background: #463154;
+  border-color: #cd9462;
+  color: #ffd695;
+}
+#study-book button.primary {
+  background: #ffd193;
+  color: #271b35;
+  font-weight: bold;
+}
+#study-book section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 18px;
+  overflow: auto;
+}
+#study-book h3,
+#study-book strong {
+  color: #ffcf8d;
+}
+#study-book h3 {
+  font-size: 19px;
+}
+#study-book p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+  color: #ded5fa;
+}
+#study-book time {
+  font-size: 54px;
+  letter-spacing: 2px;
+  text-align: center;
+  background: #16132a;
+  color: #b8f6cf;
+  border-radius: 10px;
+  padding: 6px;
+}
+#study-book :is(code, a, .quiz-time) {
+  color: #a1eed0;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+#study-book code {
+  font: 13px monospace;
+}
+#study-book form input {
+  min-width: 0;
+  flex: 1;
+}
+#study-book :is(input, textarea) {
+  background: #151129;
+}
+#study-book textarea {
+  min-height: 86px;
+}
+#study-book input[type='checkbox'] {
+  min-height: 0;
+  accent-color: #ffd193;
+}
+#study-book output:not(:empty) {
+  display: block;
+  padding: 10px 18px;
+  color: #ffd193;
+}
+.in-space :is(#hud-toolbar, .zone-inspector, #world-labels, #title-badge) {
+  visibility: hidden;
+}
+.in-space #study-book {
+  margin-right: var(--edge);
+  width: min(380px, 42vw);
+}
+.in-space #study-book::backdrop {
+  background: transparent;
+}
+.in-space #game-container {
+  width: calc(100vw - min(380px, 42vw) - 24px);
+  position: absolute;
+  left: 0;
+}
+@media (max-width: 740px) {
+  #cafe-dock {
+    gap: 1px;
+  }
+  #hud-toolbar #cafe-dock button {
+    padding: 6px;
+    font-size: 14px;
+  }
+  #cafe-dock:has(#stand:not([hidden])) .coffee-count {
+    display: none;
+  }
+  #study-book nav button {
+    font-size: 14px;
+  }
+  .in-space #study-book {
+    margin: auto auto 10px;
+    width: 95vw;
+    max-height: 56dvh;
+  }
+  .in-space #game-container {
+    width: 100vw;
+    height: 43dvh;
+    top: 0;
+  }
+}
+@media (max-height: 500px) {
+  #study-book nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    flex-shrink: 0;
+  }
+  #study-book {
+    max-height: 96dvh;
+  }
+  .in-space #study-book {
+    margin: auto 5px auto auto;
+    max-height: 95dvh;
+    width: 48vw;
+  }
+  .in-space #game-container {
+    width: 50vw;
+    height: 100dvh;
+  }
+}

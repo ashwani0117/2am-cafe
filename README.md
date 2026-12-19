@@ -15,7 +15,7 @@ A cozy multiplayer **3D voxel / Minecraft-style** study cafe for engineering stu
 │   ├── store.js                # JSON file persistence for tasks, coffees & tiers
 │   └── data/store.json         # Auto-created local storage (gitignored)
 └── public/
-    ├── index.html              # Phaser 3, Google Fonts, tasks drawer, chat & toolbar
+    ├── index.html              # Three.js, Google Fonts, tasks drawer, chat & toolbar
     ├── style.css               # Pixel-art styling + indigo/lantern HUD
     ├── config.js               # Camera & palette configuration
     ├── avatar-builder.js       # Presets (Gauri, Divya, Yuri, Michael, JJ) + customizer
@@ -38,11 +38,14 @@ A cozy multiplayer **3D voxel / Minecraft-style** study cafe for engineering stu
 
 ## Local Setup & Run
 
-> **Important:** Always open the app through `http://localhost:3000` (not by double-clicking `public/index.html` as `file://`), because Phaser loads the Tiled JSON map and API endpoints over HTTP.
+Use Node 18 or later. Run `npm ci`, then `npm test` for the isolated test suite. The live scene uses Three.js r160 from npm. Phaser scenes under public/scenes are legacy files. See [P0 operations](docs/p0-operations.md) for browser ownership, guest mode, and recovery.
+
+
+> **Important:** Always open the app through `http://localhost:3000` (not by double-clicking `public/index.html` as `file://`), because Three.js loads the Tiled JSON map and API endpoints over HTTP.
 
 1. **Install dependencies** (first time only):
    ```bash
-   npm install
+   npm ci
    ```
 
 2. **Start the server**:
@@ -56,7 +59,15 @@ A cozy multiplayer **3D voxel / Minecraft-style** study cafe for engineering stu
 
 ---
 
-## Features Implemented (Phases 1–3)
+## 2.0 controls and atmosphere
+
+- **Avatar**, **Tasks** and **Chat** are in the bottom dock. **Stand** appears when seated. Open **Menu** for the desk shop, notes, rankings, group table, overview, bounds, lighting, rain, music and accessibility settings.
+- On touch screens, tap a walkable spot or seat, drag one finger to orbit and pinch to zoom. On desktop, right-drag to orbit, scroll to zoom and use WASD or arrows to walk. **Follow me** restores the zoom and pitch from before Overview.
+- **Reduce motion** starts from the system preference. It stops animated rain, koi motion and firefly drift, and makes the camera and pose changes immediate. The browser remembers explicit motion and rain preferences. **Rain** controls visual weather separately from the optional lo-fi track.
+- **Café lo-fi + rain** uses generated Web Audio. Spotify remains optional. **Mute audio** stops music and silences café effects. Choose a track again after unmuting.
+- The new skyline, lights and rain are procedural. Pixelify Sans and Three.js are served locally via npm. No original avatar art or Tiled map data changed.
+
+## Existing café features
 
 ### Phase 1 & 2 — Interactive Pixel Cafe World & Chat
 - **Walk**: `WASD` / `Arrow Keys`, or **Left-click** anywhere on the walkable floor/dock.
@@ -64,7 +75,7 @@ A cozy multiplayer **3D voxel / Minecraft-style** study cafe for engineering stu
   - Hover any tile to see its zone & `[x, y]` grid coordinates.
   - Click **Overview** or scroll the **Mouse Wheel** to zoom out over the whole cafe and koi pond.
   - Click **Show Bounds** to highlight every blocked pond/desk/wall tile vs. walkable space.
-  - **Right-drag** (or `Space` + Left-drag) to pan the camera.
+  - **Right-drag** (or `Space` + Left-drag) to orbit the camera.
 - **Interact**: Click any **Study Desk** (or press `E` near its stool) to sit and study, click the **Koi Pond** for water ripples, click the **Dock Cat** (`meow~ ♪`), or click a **Lantern** to flare its glow.
 - **Live Chat**: Type in **Cafe Chat** and press `Enter` to send messages and show overhead pixel speech bubbles.
 
@@ -79,7 +90,7 @@ A cozy multiplayer **3D voxel / Minecraft-style** study cafe for engineering stu
   - `👑 2 A.M. Legend` (`15+ ☕`)
 
 ### Phase 4 — Personal Desk Ownership & Decoration Shop
-- **Claim Your Personal Desk**: Pick any of the 6 cafe desks in **Desk & Shop**, highlight it with a `★ My Desk` badge, and click **Sit** to walk straight there.
+- **Claim Your Personal Desk**: Pick any of the 10 cafe desks in **Desk & Shop**, highlight it with a `★ My Desk` badge, and click **Sit** to walk straight there.
 - **Spend Coffee Badges on Decor**: Buy pixel-art items (`Steaming Matcha`, `Mini Pine Bonsai`, `Paper Desk Lantern`, `CS Books & Notes`, `Mini Koi Bowl`, `Lucky Neko`) using spendable coffee balance without losing your Membership Tier rank.
 - **3 Desk Slots**: Place or remove up to 3 unlocked decorations directly onto your desk in the cafe world.
 
@@ -108,9 +119,13 @@ A cozy multiplayer **3D voxel / Minecraft-style** study cafe for engineering stu
 - **2 A.M. Lantern Mode (`2 A.M. 🌙` / `Day ☀️`)**: Deep indigo night tint with warm flickering lantern pools, glowing study desk lamps, and drifting golden fireflies over the koi pond.
 - **Lo-Fi Study Music (`Music ♪`)**: Built-in Web Audio generative Rhodes 7th chords + gentle late-night rain ambience.
 - **Customize Every Friend's Avatar**: Open **Avatar** and switch **Customize Who?** to style your own avatar, add persistent **Friend Buddies** seated at any desk or sofa (click a buddy in the cafe anytime to restyle them), or restyle online friends live.
-- **Deployment Ready**: Includes `render.yaml`, `railway.json`, `0.0.0.0` binding, and `/health` check.
+- **Hosting templates**: Includes `render.yaml`, `railway.json`, `0.0.0.0` binding, and `/health` check.
 
 ---
+
+## Production prerequisites
+
+Read [the storage and access runbook](docs/p0-operations.md) before using either deployment template. A new production instance without an initialized durable store returns HTTP 503. The host feature requires a private HOST_KEY. Neither hosting template provisions durable storage.
 
 ## Deploy to Render or Railway
 

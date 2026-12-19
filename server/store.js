@@ -9,12 +9,54 @@
  *    your Membership Tier progress permanently!).
  */
 
-const fs = require('fs');
-const path = require('path');
 const crypto = require('crypto');
+const storage = require('./storage');
+const writeStore = storage.write;
+const study = require('./study');
+const { AsyncLocalStorage } = require('node:async_hooks');
+const visitor = new AsyncLocalStorage();
+function withVisitor(req, res, next) {
+  visitor.run(req.actor, next);
+}
+function walletFor(data, actor = visitor.getStore()) {
+  return data.profiles?.[actor] || data;
+}
 
-const DATA_DIR = path.join(__dirname, 'data');
-const STORE_PATH = path.join(DATA_DIR, 'store.json');
+function leaveTable(actor, notify) {
+  const data=readStore();
+  if (!data.table?.members.includes(actor)) return;
+  study.settle(data,Date.now());
+  if (data.table) study.act(data, actor,{action:'leave',id:data.table.id},Date.now());
+  writeStore(data);
+  notify();
+}
+
+function studyAction(actor, input, notify) {
+  const data = readStore();
+  const now = Date.now();
+  const changed = study.settle(data, now);
+  if (changed) {
+    writeStore(data);
+    notify(null, data.revision);
+  }
+  if (input) {
+    const atTable = () => data.table?.members.includes(actor);
+    const joined = atTable();
+    study.act(data, actor, input, now);
+    writeStore(data);
+    if ((joined || atTable()) && !['theme','send','mail','block','unblock','dismiss'].includes(input.action)) {
+      notify();
+    } else {
+      notify(actor);
+      if (input.action === 'send') {
+        const recipient = Object.keys(data.profiles).find(key => data.profiles[key].id === input.to);
+        if (recipient) notify(recipient);
+      }
+    }
+  }
+  return study.view(data,actor,now);
+}
+
 
 const VALID_TOPICS = [
   'Theory of Computation',
@@ -251,57 +293,45 @@ function normalizePlaced(raw) {
 }
 
 function readStore() {
-  try {
-    if (!fs.existsSync(STORE_PATH)) {
-      const initial = createDefaultStore();
-      writeStore(initial);
-      return initial;
-    }
-    const raw = fs.readFileSync(STORE_PATH, 'utf8');
-    const parsed = JSON.parse(raw);
-    const defaults = createDefaultStore();
-    return {
-      totalCoffees: Number(parsed.totalCoffees) || 0,
-      coffeeBalance: Number(parsed.coffeeBalance) || 0,
-      claimedWelcomeCoffee: Boolean(parsed.claimedWelcomeCoffee),
-      ownedDesk: VALID_DESKS.includes(parsed.ownedDesk) ? parsed.ownedDesk : null,
-      unlockedDecor: Array.isArray(parsed.unlockedDecor) ? parsed.unlockedDecor : [],
-      placedDecor: normalizePlaced(parsed.placedDecor),
-      studentStats: parsed.studentStats && typeof parsed.studentStats === 'object'
-        ? parsed.studentStats
-        : defaults.studentStats,
-      friendAvatars: Array.isArray(parsed.friendAvatars)
-        ? parsed.friendAvatars
-        : defaults.friendAvatars,
-      mentors: Array.isArray(parsed.mentors) && parsed.mentors.length ? parsed.mentors : defaults.mentors,
-      projects: Array.isArray(parsed.projects) ? parsed.projects : defaults.projects,
-      bigScreen: parsed.bigScreen && typeof parsed.bigScreen === 'object'
-        ? {
-            mode: parsed.bigScreen.mode === 'leaderboard' ? 'leaderboard' : 'message',
-            leaderboardTab: typeof parsed.bigScreen.leaderboardTab === 'string'
-              ? parsed.bigScreen.leaderboardTab
-              : 'mentors',
-            message: typeof parsed.bigScreen.message === 'string'
-              ? parsed.bigScreen.message.slice(0, 140)
-              : defaults.bigScreen.message
-          }
-        : defaults.bigScreen,
-      notes: Array.isArray(parsed.notes) ? parsed.notes : [],
-      tasks: Array.isArray(parsed.tasks) ? parsed.tasks : []
-    };
-  } catch (err) {
-    console.error('[Store] Failed to read store.json, resetting defaults:', err.message);
-    const fallback = createDefaultStore();
-    writeStore(fallback);
-    return fallback;
-  }
+  const parsed = storage.read(createDefaultStore);
+  const defaults = createDefaultStore();
+  return {
+    ...parsed,
+    revision: parsed.revision ?? 0,
+    owners: parsed.owners || {},
+    voters: parsed.voters || {},
+    totalCoffees: Number(parsed.totalCoffees) || 0,
+    coffeeBalance: Number(parsed.coffeeBalance) || 0,
+    claimedWelcomeCoffee: Boolean(parsed.claimedWelcomeCoffee),
+    ownedDesk: VALID_DESKS.includes(parsed.ownedDesk) ? parsed.ownedDesk : null,
+    unlockedDecor: Array.isArray(parsed.unlockedDecor) ? parsed.unlockedDecor : [],
+    placedDecor: normalizePlaced(parsed.placedDecor),
+    studentStats: parsed.studentStats && typeof parsed.studentStats === 'object'
+      ? parsed.studentStats
+      : defaults.studentStats,
+    friendAvatars: Array.isArray(parsed.friendAvatars)
+      ? parsed.friendAvatars
+      : defaults.friendAvatars,
+    mentors: Array.isArray(parsed.mentors) && parsed.mentors.length ? parsed.mentors : defaults.mentors,
+    projects: Array.isArray(parsed.projects) ? parsed.projects : defaults.projects,
+    bigScreen: parsed.bigScreen && typeof parsed.bigScreen === 'object'
+      ? {
+          mode: parsed.bigScreen.mode === 'leaderboard' ? 'leaderboard' : 'message',
+          leaderboardTab: typeof parsed.bigScreen.leaderboardTab === 'string'
+            ? parsed.bigScreen.leaderboardTab
+            : 'mentors',
+          message: typeof parsed.bigScreen.message === 'string'
+            ? parsed.bigScreen.message.slice(0, 140)
+            : defaults.bigScreen.message
+        }
+      : defaults.bigScreen,
+    notes: Array.isArray(parsed.notes) ? parsed.notes : [],
+    tasks: Array.isArray(parsed.tasks) ? parsed.tasks : []
+  };
 }
 
-function writeStore(data) {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  fs.writeFileSync(STORE_PATH, JSON.stringify(data, null, 2), 'utf8');
+function canEdit(id, actor) {
+  return readStore().owners[id] === actor;
 }
 
 function getTierInfo(totalCoffees) {
@@ -320,7 +350,11 @@ function getTierInfo(totalCoffees) {
 
 function buildLeaderboards(data) {
   const stats = data.studentStats || {};
-  const students = Object.entries(stats)
+  // Preserve legacy rows. Display names are not profile identifiers.
+  const personal = Object.values(data.profiles || {})
+    .filter(p => p.totalCoffees > 0)
+    .map(p => [p.name, { coffees: p.totalCoffees, tasksDone: p.tasksDone }]);
+  const students = Object.entries(stats).concat(personal)
     .map(([name, info]) => {
       const coffees = Number(info?.coffees) || 0;
       const tasksDone = Number(info?.tasksDone) || 0;
@@ -349,14 +383,17 @@ function buildLeaderboards(data) {
 }
 
 function buildPublicState(data) {
-  const { tier, nextTier } = getTierInfo(data.totalCoffees);
+  const wallet = walletFor(data);
+  const { tier, nextTier } = getTierInfo(wallet.totalCoffees);
   return {
-    totalCoffees: data.totalCoffees,
-    coffeeBalance: data.coffeeBalance,
-    claimedWelcomeCoffee: data.claimedWelcomeCoffee,
-    ownedDesk: data.ownedDesk,
-    unlockedDecor: data.unlockedDecor,
-    placedDecor: data.placedDecor,
+    revision: data.revision,
+    personal: wallet !== data,
+    totalCoffees: wallet.totalCoffees,
+    coffeeBalance: wallet.coffeeBalance,
+    claimedWelcomeCoffee: wallet.claimedWelcomeCoffee,
+    ownedDesk: wallet.ownedDesk,
+    unlockedDecor: wallet.unlockedDecor,
+    placedDecor: wallet.placedDecor,
     desks: VALID_DESKS,
     decorCatalog: DECOR_CATALOG,
     friendAvatars: data.friendAvatars,
@@ -376,7 +413,7 @@ function getState() {
   return buildPublicState(readStore());
 }
 
-function addTask(title, topic) {
+function addTask(title, topic, actor) {
   const cleanTitle = typeof title === 'string' ? title.trim().slice(0, 80) : '';
   if (!cleanTitle) {
     return { error: 'Task title is required.' };
@@ -395,6 +432,7 @@ function addTask(title, topic) {
   };
 
   data.tasks.unshift(newTask);
+  data.owners[newTask.id] = actor;
   writeStore(data);
   return { state: buildPublicState(data), task: newTask };
 }
@@ -406,14 +444,16 @@ function creditStudent(data, studentName, addTaskCount = 0) {
   if (!data.studentStats || typeof data.studentStats !== 'object') {
     data.studentStats = {};
   }
-  const cur = data.studentStats[cleanName] || { coffees: 0, tasksDone: 0 };
+  const cur = Object.hasOwn(data.studentStats, cleanName)
+    ? data.studentStats[cleanName] : { coffees: 0, tasksDone: 0 };
   cur.coffees += 1;
   cur.tasksDone += addTaskCount;
-  data.studentStats[cleanName] = cur;
+  data.studentStats = { ...data.studentStats, [cleanName]: cur };
 }
 
 function completeTask(taskId, studentName = 'Gauri') {
   const data = readStore();
+  const wallet = walletFor(data, data.owners[taskId] || null);
   const task = data.tasks.find((t) => t.id === taskId);
   if (!task) {
     return { error: 'Task not found.' };
@@ -422,17 +462,18 @@ function completeTask(taskId, studentName = 'Gauri') {
     return { state: buildPublicState(data), newlyAwarded: false, unlockedTier: null };
   }
 
-  const prevTier = getTierInfo(data.totalCoffees).tier.name;
+  const prevTier = getTierInfo(wallet.totalCoffees).tier.name;
 
   task.completed = true;
   task.completedAt = Date.now();
-  data.totalCoffees += 1;
-  data.coffeeBalance += 1;
-  creditStudent(data, studentName, 1);
+  wallet.totalCoffees += 1;
+  wallet.coffeeBalance += 1;
+  if (wallet === data) creditStudent(data, studentName, 1);
+  else wallet.tasksDone = (wallet.tasksDone || 0) + 1;
   writeStore(data);
 
   const nextState = buildPublicState(data);
-  const unlockedTier = nextState.tier.name !== prevTier ? nextState.tier : null;
+  const unlockedTier = wallet === walletFor(data) && nextState.tier.name !== prevTier ? nextState.tier : null;
 
   return {
     state: nextState,
@@ -448,25 +489,27 @@ function deleteTask(taskId) {
   if (data.tasks.length === before) {
     return { error: 'Task not found.' };
   }
+  delete data.owners[taskId];
   writeStore(data);
   return { state: buildPublicState(data) };
 }
 
 function claimWelcomeCoffee(studentName = 'Gauri') {
   const data = readStore();
-  if (data.claimedWelcomeCoffee) {
+  const wallet = walletFor(data);
+  if (wallet.claimedWelcomeCoffee) {
     return { state: buildPublicState(data), newlyAwarded: false, unlockedTier: null };
   }
 
-  const prevTier = getTierInfo(data.totalCoffees).tier.name;
-  data.claimedWelcomeCoffee = true;
-  data.totalCoffees += 1;
-  data.coffeeBalance += 1;
-  creditStudent(data, studentName, 0);
+  const prevTier = getTierInfo(wallet.totalCoffees).tier.name;
+  wallet.claimedWelcomeCoffee = true;
+  wallet.totalCoffees += 1;
+  wallet.coffeeBalance += 1;
+  if (wallet === data) creditStudent(data, studentName, 0);
   writeStore(data);
 
   const nextState = buildPublicState(data);
-  const unlockedTier = nextState.tier.name !== prevTier ? nextState.tier : null;
+  const unlockedTier = wallet === walletFor(data) && nextState.tier.name !== prevTier ? nextState.tier : null;
 
   return {
     state: nextState,
@@ -483,7 +526,8 @@ function claimDesk(deskName) {
     return { error: 'Unknown study desk.' };
   }
   const data = readStore();
-  data.ownedDesk = deskName;
+  const wallet = walletFor(data);
+  wallet.ownedDesk = deskName;
   writeStore(data);
   return { state: buildPublicState(data), deskName };
 }
@@ -494,21 +538,22 @@ function buyDecor(itemId) {
     return { error: 'Decoration item not found.' };
   }
   const data = readStore();
+  const wallet = walletFor(data);
 
-  if (data.unlockedDecor.includes(itemId)) {
+  if (wallet.unlockedDecor.includes(itemId)) {
     return { error: 'You already own this decoration.' };
   }
-  if (data.coffeeBalance < item.cost) {
-    return { error: `Need ${item.cost} ☕ (you have ${data.coffeeBalance} ☕).` };
+  if (wallet.coffeeBalance < item.cost) {
+    return { error: `Need ${item.cost} ☕ (you have ${wallet.coffeeBalance} ☕).` };
   }
 
-  data.coffeeBalance -= item.cost;
-  data.unlockedDecor.push(itemId);
+  wallet.coffeeBalance -= item.cost;
+  wallet.unlockedDecor.push(itemId);
 
   // Auto-place onto first open slot on the desk if available
-  const freeSlot = data.placedDecor.findIndex((s) => s === null);
+  const freeSlot = wallet.placedDecor.findIndex((s) => s === null);
   if (freeSlot !== -1) {
-    data.placedDecor[freeSlot] = itemId;
+    wallet.placedDecor[freeSlot] = itemId;
   }
 
   writeStore(data);
@@ -517,31 +562,32 @@ function buyDecor(itemId) {
 
 function equipDecor(itemId, slotIndex) {
   const data = readStore();
+  const wallet = walletFor(data);
 
   if (itemId === null) {
     if (slotIndex >= 0 && slotIndex < 3) {
-      data.placedDecor[slotIndex] = null;
+      wallet.placedDecor[slotIndex] = null;
       writeStore(data);
     }
     return { state: buildPublicState(data) };
   }
 
-  if (!data.unlockedDecor.includes(itemId)) {
+  if (!wallet.unlockedDecor.includes(itemId)) {
     return { error: 'Buy this decoration before placing it.' };
   }
 
   // Remove item from any previous slot so each item appears once cleanly
-  data.placedDecor = data.placedDecor.map((s) => (s === itemId ? null : s));
+  wallet.placedDecor = wallet.placedDecor.map((s) => (s === itemId ? null : s));
 
   let targetSlot = Number.isInteger(slotIndex) && slotIndex >= 0 && slotIndex < 3
     ? slotIndex
-    : data.placedDecor.findIndex((s) => s === null);
+    : wallet.placedDecor.findIndex((s) => s === null);
 
   if (targetSlot === -1) {
     targetSlot = 0; // replace slot 0 if all 3 slots are occupied
   }
 
-  data.placedDecor[targetSlot] = itemId;
+  wallet.placedDecor[targetSlot] = itemId;
   writeStore(data);
   return { state: buildPublicState(data), placedSlot: targetSlot };
 }
@@ -549,7 +595,7 @@ function equipDecor(itemId, slotIndex) {
 // ---------------------------------------------------------------------------
 // Phase 7: Desk Note Sharing
 // ---------------------------------------------------------------------------
-function addNote({ deskName, author, topic, title, content }) {
+function addNote({ deskName, author, topic, title, content }, actor) {
   const cleanTitle = typeof title === 'string' ? title.trim().slice(0, 60) : '';
   const cleanContent = typeof content === 'string' ? content.trim().slice(0, 400) : '';
   if (!cleanTitle || !cleanContent) {
@@ -574,6 +620,7 @@ function addNote({ deskName, author, topic, title, content }) {
   };
 
   data.notes.unshift(note);
+  data.owners[note.id] = actor;
   writeStore(data);
   return { state: buildPublicState(data), note };
 }
@@ -585,6 +632,7 @@ function deleteNote(noteId) {
   if (data.notes.length === before) {
     return { error: 'Note not found.' };
   }
+  delete data.owners[noteId];
   writeStore(data);
   return { state: buildPublicState(data) };
 }
@@ -615,12 +663,15 @@ function addMentor({ name, topic, addedBy }) {
   return { state: buildPublicState(data), mentor };
 }
 
-function upvoteMentor(id) {
+function upvoteMentor(id, actor) {
   const data = readStore();
   const target = (data.mentors || []).find((m) => m.id === id);
   if (!target) {
     return { error: 'Mentor not found.' };
   }
+  const voters = data.voters[id] ||= [];
+  if (voters.includes(actor)) return { state: buildPublicState(data) };
+  voters.push(actor);
   target.votes = (Number(target.votes) || 0) + 1;
   writeStore(data);
   return { state: buildPublicState(data), mentor: target };
@@ -651,12 +702,15 @@ function addProject({ name, stack, author }) {
   return { state: buildPublicState(data), project };
 }
 
-function upvoteProject(id) {
+function upvoteProject(id, actor) {
   const data = readStore();
   const target = (data.projects || []).find((p) => p.id === id);
   if (!target) {
     return { error: 'Project not found.' };
   }
+  const voters = data.voters[id] ||= [];
+  if (voters.includes(actor)) return { state: buildPublicState(data) };
+  voters.push(actor);
   target.votes = (Number(target.votes) || 0) + 1;
   writeStore(data);
   return { state: buildPublicState(data), project: target };
@@ -688,7 +742,7 @@ function sanitizeFriendAvatar(raw) {
   };
 }
 
-function saveFriendAvatar({ id, name, seatName, avatar }) {
+function saveFriendAvatar({ id, name, seatName, avatar }, actor) {
   const cleanName = typeof name === 'string' && name.trim()
     ? name.trim().slice(0, 18)
     : 'Friend';
@@ -714,6 +768,7 @@ function saveFriendAvatar({ id, name, seatName, avatar }) {
       avatar: cleanAvatar
     };
     data.friendAvatars.push(buddy);
+    data.owners[buddy.id] = actor;
   }
 
   writeStore(data);
@@ -727,6 +782,7 @@ function deleteFriendAvatar(id) {
   if (data.friendAvatars.length === before) {
     return { error: 'Friend avatar not found.' };
   }
+  delete data.owners[id];
   writeStore(data);
   return { state: buildPublicState(data) };
 }
@@ -748,6 +804,8 @@ function updateBigScreen({ mode, leaderboardTab, message }) {
 }
 
 module.exports = {
+  studyAction, leaveTable, withVisitor,
+  canEdit,
   getState,
   addTask,
   completeTask,

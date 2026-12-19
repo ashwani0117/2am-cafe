@@ -5,15 +5,25 @@
  * /socket.io/* requests network-only for real-time multiplayer.
  */
 
-const CACHE_NAME = '2am-cafe-3d-v12';
+const CACHE_NAME = '2am-cafe-3d-v15';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/style.css',
+  '/cafe.css',
+  '/study.css',
+  '/study.js',
+  '/spaces.js',
+  '/vendor/pixel-400.woff2',
+  '/vendor/pixel-700.woff2',
+  '/atmosphere.js',
+  '/controls.js',
   '/config.js',
   '/avatar-builder.js',
   '/voxel-avatar.js',
   '/lofi-audio.js',
+  '/vendor/three-r160.min.js',
+  '/navigation.js',
   '/cafe3d.js',
   '/main.js',
   '/manifest.webmanifest',
@@ -39,7 +49,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(
-        keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+        keys.filter((k) => k.startsWith('2am-cafe-') && k !== CACHE_NAME).map((k) => caches.delete(k))
       )
     )
   );
@@ -51,6 +61,7 @@ self.addEventListener('fetch', (event) => {
   if (
     event.request.method !== 'GET' ||
     url.origin !== self.location.origin ||
+    !SHELL_ASSETS.includes(url.pathname) ||
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/socket.io/')
   ) {

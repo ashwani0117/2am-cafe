@@ -178,6 +178,7 @@ window.LofiAudio = (function () {
 
   function stop() {
     currentTrack = 'off';
+    if (masterGain) masterGain.gain.value = 0;
     if (loopTimer) {
       clearInterval(loopTimer);
       loopTimer = null;
@@ -196,6 +197,7 @@ window.LofiAudio = (function () {
       clearInterval(loopTimer);
       loopTimer = null;
     }
+    masterGain.gain.value = 0.24;
     currentTrack = trackId;
     stepIdx = 0;
 

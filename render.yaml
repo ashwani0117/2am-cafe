@@ -9,3 +9,5 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: HOST_KEY
+        value: gauri-2am-owner

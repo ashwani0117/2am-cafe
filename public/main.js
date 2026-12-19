@@ -33,8 +33,32 @@
   const btnBounds = document.getElementById('btn-bounds');
   const btnKick = document.getElementById('btn-kick');
   const btnNightMode = document.getElementById('btn-night-mode');
-  const btnMusic = document.getElementById('btn-music');
+  const musicSelect = document.getElementById('music-select');
+  const btnGroupStudy = document.getElementById('btn-group-study');
+  const btnHostToggle = document.getElementById('btn-host-toggle');
+  const btnHostMin = document.getElementById('btn-host-min');
   const btnInstallApp = document.getElementById('btn-install-app');
+
+  const spotifyPanel = document.getElementById('spotify-panel');
+  const spotifyTitle = document.getElementById('spotify-title');
+  const spotifyOpenLink = document.getElementById('spotify-open-link');
+  const spotifyIframe = document.getElementById('spotify-iframe');
+  const btnSpotifyClose = document.getElementById('btn-spotify-close');
+
+  const hostLoginModal = document.getElementById('host-login-modal');
+  const hostLoginForm = document.getElementById('host-login-form');
+  const hostPasscodeInput = document.getElementById('host-passcode-input');
+  const hostLoginError = document.getElementById('host-login-error');
+  const btnHostLoginClose = document.getElementById('btn-host-login-close');
+
+  const hostPanel = document.getElementById('host-panel');
+  const btnScreenMsg = document.getElementById('btn-screen-msg');
+  const btnScreenLb = document.getElementById('btn-screen-lb');
+  const hostScreenInput = document.getElementById('host-screen-input');
+  const btnScreenSend = document.getElementById('btn-screen-send');
+  const hostScreenTab = document.getElementById('host-screen-tab');
+  const hostStudentsList = document.getElementById('host-students-list');
+  const hostActivityList = document.getElementById('host-activity-list');
   const btnTasksToggle = document.getElementById('btn-tasks-toggle');
   const btnTasksMin = document.getElementById('btn-tasks-min');
   const btnShopToggle = document.getElementById('btn-shop-toggle');
@@ -363,8 +387,138 @@
     },
     onEditBuddy: (buddyId) => {
       setAvatarModalOpen(true, `buddy:${buddyId}`);
+    },
+    onBigScreenClick: () => {
+      if (!isHostMode || !hostToken || !cafeState?.bigScreen) return;
+      const nextMode = cafeState.bigScreen.mode === 'leaderboard' ? 'message' : 'leaderboard';
+      updateBigScreenOnServer({
+        mode: nextMode,
+        leaderboardTab: cafeState.bigScreen.leaderboardTab || 'mentors',
+        message: cafeState.bigScreen.message
+      });
     }
   };
+
+  textInputs.push(hostScreenInput, hostPasscodeInput);
+
+  // Private Owner / Host Authentication (ONLY Gauri with HOST_KEY can unlock!)
+  const urlParams = new URLSearchParams(window.location.search);
+  const wantsHost = urlParams.get('host') === 'true';
+  let hostToken = localStorage.getItem('2am_host_token') || '';
+  let isHostMode = false;
+  let hostActivityCache = [];
+  const typingBySocket = new Map();
+
+  function setHostLoginOpen(open) {
+    if (!hostLoginModal) return;
+    hostLoginModal.classList.toggle('hidden', !open);
+    hostLoginError.classList.add('hidden');
+    if (open) {
+      hostPasscodeInput.value = '';
+      setTimeout(() => hostPasscodeInput.focus(), 50);
+    }
+  }
+
+  function applyVerifiedHostUI() {
+    isHostMode = true;
+    btnHostToggle.classList.remove('hidden');
+    btnHostToggle.classList.add('active');
+    currentProfile = {
+      name: 'Gauri',
+      avatar: { preset: 'gauri', outfitVibe: 'original', accessory: 'none' },
+      isHost: true
+    };
+    window.CAFE_PROFILE = currentProfile;
+    chatHeaderLabel.textContent = 'Cafe Chat (Gauri 👑)';
+    setAvatarModalOpen(false);
+    setHostLoginOpen(false);
+    setHostOpen(true);
+    if (window.CAFE_SCENE) window.CAFE_SCENE.applyLocalProfile(currentProfile);
+    if (socket && socketConnected) {
+      socket.emit('host:auth', { token: hostToken });
+      if (!hasJoined) {
+        hasJoined = true;
+        socket.emit('player:join', { ...currentProfile, hostToken });
+      }
+    }
+    fetch('/api/host/overview', {
+      headers: { Authorization: `Bearer ${hostToken}` }
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data) return;
+        onlinePlayersCache = Array.isArray(data.players) ? data.players : [];
+        hostActivityCache = Array.isArray(data.activity) ? data.activity : [];
+        renderHostStudents();
+        renderHostActivity();
+      })
+      .catch(() => {});
+  }
+
+  async function tryVerifySavedHostToken() {
+    if (!hostToken) {
+      if (wantsHost) {
+        setAvatarModalOpen(false);
+        setHostLoginOpen(true);
+      }
+      return;
+    }
+    try {
+      const res = await fetch('/api/host/verify', {
+        headers: { Authorization: `Bearer ${hostToken}` }
+      });
+      if (res.ok) {
+        applyVerifiedHostUI();
+      } else {
+        hostToken = '';
+        localStorage.removeItem('2am_host_token');
+        if (wantsHost) {
+          setAvatarModalOpen(false);
+          setHostLoginOpen(true);
+        }
+      }
+    } catch (_e) {
+      if (wantsHost) setHostLoginOpen(true);
+    }
+  }
+
+  hostLoginForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const passcode = hostPasscodeInput.value.trim();
+    if (!passcode) return;
+    hostLoginError.classList.add('hidden');
+    try {
+      const res = await fetch('/api/host/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.token) {
+        hostLoginError.textContent = data.error || 'Wrong owner passcode.';
+        hostLoginError.classList.remove('hidden');
+        return;
+      }
+      hostToken = data.token;
+      localStorage.setItem('2am_host_token', hostToken);
+      applyVerifiedHostUI();
+      showToast('Welcome back, Gauri! Owner mode unlocked 👑');
+    } catch (_err) {
+      hostLoginError.textContent = 'Could not reach server.';
+      hostLoginError.classList.remove('hidden');
+    }
+  });
+
+  btnHostLoginClose.addEventListener('click', () => setHostLoginOpen(false));
+
+  // Secret keyboard shortcut (Ctrl+Shift+H) for Gauri to open Owner login anytime
+  window.addEventListener('keydown', (e) => {
+    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'h') {
+      e.preventDefault();
+      if (isHostMode) setHostOpen(hostPanel.classList.contains('collapsed'));
+      else setHostLoginOpen(true);
+    }
+  });
 
   textInputs.forEach((el) => {
     el.addEventListener('focus', () => {
@@ -382,8 +536,11 @@
     });
   });
 
-  // Start with the avatar modal open so friends can pick/design their avatar
-  setAvatarModalOpen(true);
+  // Guests always see the Avatar Creator; Owner mode only unlocks after server passcode check!
+  if (!wantsHost && !hostToken) {
+    setAvatarModalOpen(true);
+  }
+  tryVerifySavedHostToken();
 
   function showToast(message) {
     tierToast.textContent = message;
@@ -436,7 +593,12 @@
       if (window.CAFE_SCENE.syncFriendBuddies) {
         window.CAFE_SCENE.syncFriendBuddies(state.friendAvatars || []);
       }
+      if (window.CAFE_SCENE.updateBigScreen) {
+        window.CAFE_SCENE.updateBigScreen(state.bigScreen, state.leaderboards);
+      }
     }
+    syncDynamicTopics(state);
+    syncHostScreenUI(state.bigScreen);
     renderShopPanel(state);
     renderNotesPanel(state);
     renderRanksPanel(state);
@@ -1000,9 +1162,14 @@
       });
     } else if (activeRankTab === 'topics') {
       const rows = lb.topics || [];
+      const resources = state.topicResources || {};
       const maxScore = Math.max(1, ...rows.map((r) => r.score));
       rows.forEach((t, idx) => {
         const pct = Math.round((t.score / maxScore) * 100);
+        const resInfo = resources[t.topic];
+        const resLinkHtml = resInfo?.resourceUrl
+          ? `<a class="resource-link" href="${escapeHtml(resInfo.resourceUrl)}" target="_blank" rel="noopener">▶ ${escapeHtml(resInfo.resourceName)} (long-form, no shorts)</a>`
+          : '';
         const li = document.createElement('li');
         li.className = `rank-row${idx < 3 ? ` top${idx + 1}` : ''}`;
         li.innerHTML = `
@@ -1010,6 +1177,8 @@
           <div class="rank-info">
             <div class="rank-name">${escapeHtml(t.topic)}</div>
             <div class="rank-sub">${t.tasksDone}/${t.tasksTotal} tasks • ${t.notesCount} notes</div>
+            ${resInfo?.note ? `<div class="rank-sub">${escapeHtml(resInfo.note)}</div>` : ''}
+            ${resLinkHtml}
             <div class="topic-bar-track"><div class="topic-bar-fill" style="width:${pct}%"></div></div>
           </div>
           <span class="rank-score">${t.score} pts</span>
@@ -1147,6 +1316,167 @@
   // ---------------------------------------------------------------------------
   // Toolbar Panel Toggles
   // ---------------------------------------------------------------------------
+  // ---------------------------------------------------------------------------
+  // Dynamic CS Engineering Topics & Owner Host Dashboard Helpers
+  // ---------------------------------------------------------------------------
+  function syncDynamicTopics(state) {
+    const topics = state.topics || [];
+    const resources = state.topicResources || {};
+    if (!topics.length) return;
+
+    [taskTopic, noteTopic, mentorTopic].forEach((sel) => {
+      if (!sel || sel.options.length === topics.length) return;
+      sel.innerHTML = '';
+      topics.forEach((t) => {
+        const opt = document.createElement('option');
+        opt.value = t;
+        opt.textContent = t;
+        sel.appendChild(opt);
+      });
+    });
+
+    if (topicFilters.children.length !== topics.length + 1) {
+      topicFilters.innerHTML = '';
+      const allBtn = document.createElement('button');
+      allBtn.type = 'button';
+      allBtn.dataset.topic = 'All';
+      allBtn.textContent = 'All';
+      allBtn.classList.toggle('active', activeTopicFilter === 'All');
+      topicFilters.appendChild(allBtn);
+
+      topics.forEach((t) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.dataset.topic = t;
+        b.textContent = resources[t]?.short || t;
+        b.title = resources[t]?.note ? `${t}: ${resources[t].note}` : t;
+        b.classList.toggle('active', activeTopicFilter === t);
+        topicFilters.appendChild(b);
+      });
+    }
+  }
+
+  function syncHostScreenUI(bs) {
+    if (!bs) return;
+    btnScreenMsg.classList.toggle('active', bs.mode !== 'leaderboard');
+    btnScreenLb.classList.toggle('active', bs.mode === 'leaderboard');
+    if (bs.leaderboardTab) hostScreenTab.value = bs.leaderboardTab;
+    if (document.activeElement !== hostScreenInput && bs.message) {
+      hostScreenInput.value = bs.message;
+    }
+  }
+
+  function renderHostStudents() {
+    if (!hostStudentsList) return;
+    hostStudentsList.innerHTML = '';
+    if (!onlinePlayersCache.length) {
+      hostStudentsList.innerHTML = '<li class="empty-tasks">No other students connected yet. Share your link!</li>';
+      return;
+    }
+    onlinePlayersCache.forEach((p) => {
+      const li = document.createElement('li');
+      li.className = 'host-student-row';
+      const status = p.isSitting
+        ? `Sitting at ${p.activeDeskName || 'table'}`
+        : p.isMoving ? 'Walking around cafe' : 'Idle in cafe';
+      const typing = typingBySocket.get(p.id) || p.typingDraft || '';
+      li.innerHTML = `
+        <div><strong>${escapeHtml(p.name)}${p.isHost ? ' 👑' : ''}</strong> — <span class="rank-sub">${escapeHtml(status)}</span></div>
+        ${typing ? `<div class="host-typing-line">⌨️ Typing: "${escapeHtml(typing)}"</div>` : ''}
+      `;
+      hostStudentsList.appendChild(li);
+    });
+  }
+
+  function renderHostActivity() {
+    if (!hostActivityList) return;
+    hostActivityList.innerHTML = '';
+    if (!hostActivityCache.length) {
+      hostActivityList.innerHTML = '<li class="empty-tasks">Activity will appear here live.</li>';
+      return;
+    }
+    hostActivityCache.slice(0, 18).forEach((entry) => {
+      const li = document.createElement('li');
+      li.className = 'host-activity-item';
+      const timeStr = new Date(entry.timestamp || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      li.textContent = `[${timeStr}] ${entry.text}`;
+      hostActivityList.appendChild(li);
+    });
+  }
+
+  async function updateBigScreenOnServer(payload) {
+    if (!isHostMode || !hostToken) {
+      showToast('Only Gauri (Owner) can update the Big Screen.');
+      return;
+    }
+    try {
+      const res = await fetch('/api/screen', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${hostToken}`
+        },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.state) {
+        cafeState = data.state;
+        window.CAFE_STATE = data.state;
+        syncHostScreenUI(data.bigScreen);
+        if (window.CAFE_SCENE?.updateBigScreen) {
+          window.CAFE_SCENE.updateBigScreen(data.bigScreen, data.state.leaderboards);
+        }
+      }
+    } catch (err) {
+      console.warn('[API] Big screen update failed:', err);
+    }
+  }
+
+  btnScreenMsg.addEventListener('click', () => {
+    updateBigScreenOnServer({
+      mode: 'message',
+      leaderboardTab: hostScreenTab.value,
+      message: hostScreenInput.value.trim() || 'Welcome to 2 A.M. Cafe! ☕'
+    });
+  });
+
+  btnScreenLb.addEventListener('click', () => {
+    updateBigScreenOnServer({
+      mode: 'leaderboard',
+      leaderboardTab: hostScreenTab.value,
+      message: hostScreenInput.value.trim()
+    });
+  });
+
+  btnScreenSend.addEventListener('click', () => {
+    const msg = hostScreenInput.value.trim();
+    if (!msg) return;
+    updateBigScreenOnServer({ mode: 'message', leaderboardTab: hostScreenTab.value, message: msg });
+    showToast('Updated the Big 3D Screen!');
+  });
+
+  hostScreenTab.addEventListener('change', () => {
+    updateBigScreenOnServer({
+      mode: 'leaderboard',
+      leaderboardTab: hostScreenTab.value,
+      message: hostScreenInput.value.trim()
+    });
+  });
+
+  function setHostOpen(open) {
+    hostPanel.classList.toggle('collapsed', !open);
+    btnHostToggle.setAttribute('aria-expanded', String(open));
+    btnHostToggle.classList.toggle('active', open);
+    if (open) {
+      setTasksOpen(false);
+      setShopOpen(false);
+      setNotesOpen(false);
+      setRanksOpen(false);
+      renderHostStudents();
+      renderHostActivity();
+    }
+  }
+
   function setTasksOpen(open) {
     tasksPanel.classList.toggle('collapsed', !open);
     btnTasksToggle.setAttribute('aria-expanded', String(open));
@@ -1155,6 +1485,7 @@
       setShopOpen(false);
       setNotesOpen(false);
       setRanksOpen(false);
+      setHostOpen(false);
     }
     if (!open && textInputs.includes(document.activeElement)) {
       document.activeElement.blur();
@@ -1169,6 +1500,7 @@
       setTasksOpen(false);
       setNotesOpen(false);
       setRanksOpen(false);
+      setHostOpen(false);
     }
     if (!open && document.activeElement === deskSelect) {
       deskSelect.blur();
@@ -1183,6 +1515,7 @@
       setTasksOpen(false);
       setShopOpen(false);
       setRanksOpen(false);
+      setHostOpen(false);
     }
     if (!open && [noteTitle, noteContent].includes(document.activeElement)) {
       document.activeElement.blur();
@@ -1197,6 +1530,7 @@
       setTasksOpen(false);
       setShopOpen(false);
       setNotesOpen(false);
+      setHostOpen(false);
     }
     if (!open && [mentorName, projectName, projectStack].includes(document.activeElement)) {
       document.activeElement.blur();
@@ -1231,6 +1565,18 @@
     setRanksOpen(ranksPanel.classList.contains('collapsed'));
   });
   btnRanksMin.addEventListener('click', () => setRanksOpen(false));
+
+  btnHostToggle.addEventListener('click', () => {
+    setHostOpen(hostPanel.classList.contains('collapsed'));
+  });
+  btnHostMin.addEventListener('click', () => setHostOpen(false));
+
+  btnGroupStudy.addEventListener('click', () => {
+    if (!window.CAFE_SCENE?.gatherGroupStudy) return;
+    const active = window.CAFE_SCENE.gatherGroupStudy();
+    btnGroupStudy.classList.toggle('active', active);
+    btnGroupStudy.textContent = active ? 'Group LIVE 🔥' : 'Group 👥';
+  });
 
   btnChatToggle.classList.add('active');
   btnChatToggle.addEventListener('click', () => {
@@ -1393,7 +1739,10 @@
 
       if (window.CAFE_SCENE) {
         hasJoined = true;
-        socket.emit('player:join', currentProfile);
+        socket.emit('player:join', { ...currentProfile, hostToken: isHostMode ? hostToken : '' });
+        if (isHostMode && hostToken) {
+          socket.emit('host:auth', { token: hostToken });
+        }
       }
     });
 
@@ -1479,6 +1828,40 @@
       if (cafeState) {
         cafeState.leaderboards = leaderboards;
         renderRanksPanel(cafeState);
+        if (window.CAFE_SCENE?.updateBigScreen) {
+          window.CAFE_SCENE.updateBigScreen(cafeState.bigScreen, leaderboards);
+        }
+      }
+    });
+
+    socket.on('screen:updated', (bigScreen) => {
+      if (cafeState) {
+        cafeState.bigScreen = bigScreen;
+      }
+      syncHostScreenUI(bigScreen);
+      if (window.CAFE_SCENE?.updateBigScreen) {
+        window.CAFE_SCENE.updateBigScreen(bigScreen, cafeState?.leaderboards);
+      }
+    });
+
+    socket.on('host:activity:snapshot', (list) => {
+      hostActivityCache = Array.isArray(list) ? list : [];
+      renderHostActivity();
+    });
+
+    socket.on('host:activity', (entry) => {
+      if (!entry) return;
+      hostActivityCache.unshift(entry);
+      if (hostActivityCache.length > 35) hostActivityCache.pop();
+      renderHostActivity();
+    });
+
+    socket.on('player:typing', (data) => {
+      if (!data || !data.id) return;
+      typingBySocket.set(data.id, data.text || '');
+      renderHostStudents();
+      if (data.id !== mySocketId && window.CAFE_SCENE?.setRemoteTyping) {
+        window.CAFE_SCENE.setRemoteTyping(data);
       }
     });
 
@@ -1502,13 +1885,20 @@
     serverLabel.textContent = 'Offline';
   }
 
+  // Broadcast live typing drafts so the Owner Host Dashboard sees what students are typing!
+  chatInput.addEventListener('input', () => {
+    if (socket && socketConnected) {
+      socket.emit('player:typing', { text: chatInput.value });
+    }
+  });
+
   chatForm.addEventListener('submit', (e) => {
     e.preventDefault();
     const text = chatInput.value.trim();
     if (!text) return;
     chatInput.value = '';
-
     if (socket && socketConnected) {
+      socket.emit('player:typing', { text: '' });
       socket.emit('chat:message', { sender: currentProfile.name, text });
     } else {
       appendChatLine(currentProfile.name, text);
@@ -1531,11 +1921,46 @@
     btnNightMode.textContent = isNight ? '2 A.M. 🌙' : 'Day ☀️';
   });
 
-  btnMusic.addEventListener('click', () => {
-    if (!window.LofiAudio) return;
-    const playing = window.LofiAudio.toggle();
-    btnMusic.classList.toggle('active', playing);
-    btnMusic.textContent = playing ? 'Music On ♪' : 'Music ♪';
+  // Official Spotify Embed Tracks (Exact links provided by Gauri!)
+  const SPOTIFY_TRACKS = {
+    'pied-piper': {
+      title: '♪ Pied Piper — BTS',
+      id: '1ZPeaPDjQOOC8hw1mNjyjF',
+      url: 'https://open.spotify.com/track/1ZPeaPDjQOOC8hw1mNjyjF'
+    },
+    telepathy: {
+      title: '♪ Telepathy — BTS',
+      id: '6Fnvi5QnVkTskSzeRvvQds',
+      url: 'https://open.spotify.com/track/6Fnvi5QnVkTskSzeRvvQds'
+    },
+    coffee: {
+      title: '♪ Coffee — BTS',
+      id: '4eqHEzFsCCiGALC1MHbqnU',
+      url: 'https://open.spotify.com/track/4eqHEzFsCCiGALC1MHbqnU'
+    }
+  };
+
+  musicSelect.addEventListener('change', () => {
+    const key = musicSelect.value;
+    if (key === 'off' || !SPOTIFY_TRACKS[key]) {
+      spotifyPanel.classList.add('hidden');
+      spotifyIframe.src = '';
+      if (window.LofiAudio) window.LofiAudio.stop();
+      return;
+    }
+
+    const track = SPOTIFY_TRACKS[key];
+    spotifyTitle.textContent = track.title;
+    spotifyOpenLink.href = track.url;
+    spotifyIframe.src = `https://open.spotify.com/embed/track/${track.id}?utm_source=generator&theme=0`;
+    spotifyPanel.classList.remove('hidden');
+    showToast(`Loaded ${track.title} on Spotify player`);
+  });
+
+  btnSpotifyClose.addEventListener('click', () => {
+    spotifyPanel.classList.add('hidden');
+    spotifyIframe.src = '';
+    musicSelect.value = 'off';
   });
 
   // ---------------------------------------------------------------------------

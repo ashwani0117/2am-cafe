@@ -72,12 +72,21 @@
     <button id="btn-kick" type="button" title="Joke-kick a nearby friend (or press K)">
       Kick (K) 💥
     </button>
+    <button id="btn-group-study" type="button" title="Gather 4 avatars around the Group Study Table">
+      Group 👥
+    </button>
+    <button id="btn-host-toggle" type="button" class="hidden" aria-expanded="false" title="Owner / Host Dashboard (only visible to Gauri)">
+      Host 👑
+    </button>
     <button id="btn-night-mode" type="button" class="active" title="Toggle 2 A.M. Lantern Night Mode vs Day Mode">
       2 A.M. 🌙
     </button>
-    <button id="btn-music" type="button" title="Play or pause cozy lo-fi study music">
-      Music ♪
-    </button>
+    <select id="music-select" class="music-select" aria-label="Study music" title="Choose your BTS Spotify study track">
+      <option value="off">♪ Music: Off</option>
+      <option value="pied-piper">♪ Pied Piper — BTS</option>
+      <option value="telepathy">♪ Telepathy — BTS</option>
+      <option value="coffee">♪ Coffee — BTS</option>
+    </select>
     <button id="btn-chat-toggle" type="button" aria-expanded="true" title="Show or hide chat box">
       Chat
     </button>
@@ -120,13 +129,7 @@
 
     <!-- Add Study Task Form -->
     <form id="task-form" class="task-form" autocomplete="off">
-      <select id="task-topic" aria-label="Engineering topic">
-        <option value="DSA">DSA</option>
-        <option value="DBMS">DBMS</option>
-        <option value="OS">OS</option>
-        <option value="Networks">Networks</option>
-        <option value="Projects">Projects</option>
-      </select>
+      <select id="task-topic" aria-label="CS Engineering topic"></select>
       <input
         id="task-title"
         type="text"
@@ -137,15 +140,8 @@
       <button id="task-add" type="submit">Add</button>
     </form>
 
-    <!-- Topic Filters -->
-    <div id="topic-filters" class="topic-filters" role="tablist" aria-label="Filter tasks by topic">
-      <button type="button" data-topic="All" class="active">All</button>
-      <button type="button" data-topic="DSA">DSA</button>
-      <button type="button" data-topic="DBMS">DBMS</button>
-      <button type="button" data-topic="OS">OS</button>
-      <button type="button" data-topic="Networks">Networks</button>
-      <button type="button" data-topic="Projects">Projects</button>
-    </div>
+    <!-- Topic Filters (populated dynamically with all 9 CS topics) -->
+    <div id="topic-filters" class="topic-filters" role="tablist" aria-label="Filter tasks by topic"></div>
 
     <!-- Task List -->
     <ul id="task-list" class="task-list"></ul>
@@ -188,13 +184,7 @@
     <form id="note-form" class="note-form" autocomplete="off">
       <div class="note-form-row">
         <select id="note-desk" aria-label="Desk for note"></select>
-        <select id="note-topic" aria-label="Note topic">
-          <option value="DSA">DSA</option>
-          <option value="DBMS">DBMS</option>
-          <option value="OS">OS</option>
-          <option value="Networks">Networks</option>
-          <option value="Projects">Projects</option>
-        </select>
+        <select id="note-topic" aria-label="Note topic"></select>
       </div>
       <input id="note-title" type="text" maxlength="60" placeholder="Note title (e.g. Dijkstra vs Bellman-Ford)" />
       <textarea id="note-content" rows="2" maxlength="400" placeholder="Write quick notes, formulas, or links to share at this desk..."></textarea>
@@ -226,13 +216,7 @@
     </div>
 
     <form id="mentor-form" class="rank-add-form hidden" autocomplete="off">
-      <select id="mentor-topic" aria-label="Mentor topic">
-        <option value="DSA">DSA</option>
-        <option value="DBMS">DBMS</option>
-        <option value="OS">OS</option>
-        <option value="Networks">Networks</option>
-        <option value="Projects">Projects</option>
-      </select>
+      <select id="mentor-topic" aria-label="Mentor topic"></select>
       <input id="mentor-name" type="text" maxlength="45" placeholder="Teacher or YouTube channel..." />
       <button type="submit">+Add</button>
     </form>
@@ -245,6 +229,65 @@
 
     <ul id="ranks-list" class="ranks-list"></ul>
   </aside>
+
+  <!-- Left Owner / Host Dashboard Drawer -->
+  <aside id="host-panel" class="collapsed" aria-label="Owner Host Dashboard">
+    <header class="panel-header">
+      <span>Owner Host Dashboard 👑</span>
+      <button id="btn-host-min" type="button" aria-label="Minimize host panel">_</button>
+    </header>
+
+    <div class="host-section">
+      <div class="host-sec-title">Big 3D Screen (Above Gauri)</div>
+      <div class="host-screen-modes">
+        <button id="btn-screen-msg" type="button" class="active">Message Mode</button>
+        <button id="btn-screen-lb" type="button">Leaderboard Mode</button>
+      </div>
+      <div class="host-row">
+        <input id="host-screen-input" type="text" maxlength="140" placeholder="Broadcast message to Big Screen..." />
+        <button id="btn-screen-send" type="button">Show</button>
+      </div>
+      <div class="host-row">
+        <label for="host-screen-tab" class="field-label">Screen Rank:</label>
+        <select id="host-screen-tab">
+          <option value="mentors">Top Channels / Mentors</option>
+          <option value="students">Top Students</option>
+          <option value="topics">CS Topics</option>
+          <option value="projects">Projects</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="host-section">
+      <div class="host-sec-title">Online Students &amp; Live Typing</div>
+      <ul id="host-students-list" class="host-list"></ul>
+    </div>
+
+    <div class="host-section">
+      <div class="host-sec-title">Live Cafe Activity</div>
+      <ul id="host-activity-list" class="host-activity-list"></ul>
+    </div>
+  </aside>
+
+  <!-- Floating Official Spotify Mini-Player -->
+  <div id="spotify-panel" class="spotify-panel hidden" aria-label="Spotify Study Music Player">
+    <header class="panel-header">
+      <span id="spotify-title">♪ BTS Study Player</span>
+      <div class="spotify-header-actions">
+        <a id="spotify-open-link" href="https://open.spotify.com/track/1ZPeaPDjQOOC8hw1mNjyjF" target="_blank" rel="noopener" class="spotify-ext-link" title="Open full track in Spotify">↗</a>
+        <button id="btn-spotify-close" type="button" aria-label="Close music player">×</button>
+      </div>
+    </header>
+    <iframe
+      id="spotify-iframe"
+      title="Spotify Embed Player"
+      width="100%"
+      height="80"
+      frameborder="0"
+      allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+      loading="lazy"
+    ></iframe>
+  </div>
 
   <!-- Bottom-Right Pixel Chat Box -->
   <section id="chat-panel" aria-label="Cafe chat">
@@ -310,13 +353,29 @@
             <label>Accessory <select id="opt-accessory"></select></label>
           </div>
 
-          <p class="modal-hint">Switch "Customize Who?" above to style your own avatar, add Friend Buddies at desks/sofas, or restyle online friends!</p>
+          <p class="modal-hint">Customize your own avatar, or pick a friend preset (Divya, Yuri, Michael, JJ) to enter the cafe!</p>
           <div class="modal-actions-row">
             <button id="btn-buddy-delete" type="button" class="btn-danger hidden">Remove</button>
-            <button id="btn-avatar-enter" type="button" class="btn-primary">Save &amp; Apply</button>
+            <button id="btn-avatar-enter" type="submit" class="btn-primary">Enter Cafe</button>
           </div>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Private Owner Login Modal (Only shown on ?host=true or Ctrl+Shift+H) -->
+  <div id="host-login-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="host-login-title">
+    <div class="modal-card modal-card-sm">
+      <header class="panel-header">
+        <span id="host-login-title">Owner Access — Gauri Only 👑</span>
+        <button id="btn-host-login-close" type="button" aria-label="Close">×</button>
+      </header>
+      <form id="host-login-form" class="host-login-form" autocomplete="off">
+        <label class="field-label" for="host-passcode-input">Enter Owner Passcode</label>
+        <input id="host-passcode-input" type="password" placeholder="Owner passcode..." required />
+        <p id="host-login-error" class="host-login-error hidden"></p>
+        <button type="submit" class="btn-primary">Unlock Owner Dashboard</button>
+      </form>
     </div>
   </div>
 

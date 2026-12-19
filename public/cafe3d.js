@@ -89,10 +89,18 @@ window.Cafe3D = (function () {
       this.ripples = [];
       this.floatingLabels = [];
       this.speechBubbles = new Map();
+      this.typingBubbles = new Map();
       this.deskNoteBadges = new Map();
       this.ownedDeskBadgeEl = null;
       this.ownedDeskPos = null;
       this.ownedDeskName = null;
+      this.groupSeats = [];
+      this.groupSessionActive = false;
+      this.groupBadgeEl = null;
+      this.groupBadgePos = null;
+      this.bigScreenCanvas = null;
+      this.bigScreenCtx = null;
+      this.bigScreenTex = null;
 
       // Input state
       this.keys = {};
@@ -171,6 +179,7 @@ window.Cafe3D = (function () {
           this.syncDeskVisuals(window.CAFE_STATE);
           this.syncDeskNotes(window.CAFE_STATE.notes || []);
           this.syncFriendBuddies(window.CAFE_STATE.friendAvatars || []);
+          this.updateBigScreen(window.CAFE_STATE.bigScreen, window.CAFE_STATE.leaderboards);
         }
         if (window.CAFE_NET && window.CAFE_NET.onSceneReady) {
           window.CAFE_NET.onSceneReady(this);
@@ -383,8 +392,317 @@ window.Cafe3D = (function () {
       // Build 3D Study Desks & Chairs, Plush Sofas, Counter, Lanterns, Plants, Trees
       this.buildFurniture3D(furnData, W, H);
 
+      // Big glowing 3D Screen mounted above Gauri / cafe counter
+      this.buildOwnerBigScreen3D();
+
+      // 4-Seat Group Study Table for group sessions
+      this.buildGroupStudyTable3D();
+
       // 2 A.M. Fireflies above garden & pond
       this.spawnFireflies3D();
+    }
+
+    buildOwnerBigScreen3D() {
+      const cx = this.counterRect ? this.counterRect.x + this.counterRect.w / 2 : 7.5;
+      const cz = this.counterRect ? this.counterRect.z - 1.15 : 5.6;
+
+      this.bigScreenCanvas = document.createElement('canvas');
+      this.bigScreenCanvas.width = 512;
+      this.bigScreenCanvas.height = 256;
+      this.bigScreenCtx = this.bigScreenCanvas.getContext('2d');
+      this.bigScreenTex = new THREE.CanvasTexture(this.bigScreenCanvas);
+      this.bigScreenTex.minFilter = THREE.LinearFilter;
+      if (THREE.SRGBColorSpace) this.bigScreenTex.colorSpace = THREE.SRGBColorSpace;
+
+      const group = new THREE.Group();
+      group.position.set(cx, 3.65, cz);
+
+      // Frame bezel
+      const bezel = new THREE.Mesh(
+        new THREE.BoxGeometry(5.6, 2.85, 0.22),
+        new THREE.MeshLambertMaterial({ color: 0x17142e })
+      );
+      bezel.castShadow = true;
+      group.add(bezel);
+
+      // Amber trim border
+      const trim = new THREE.Mesh(
+        new THREE.BoxGeometry(5.74, 2.99, 0.14),
+        new THREE.MeshBasicMaterial({ color: 0xf4a261 })
+      );
+      trim.position.z = -0.05;
+      group.add(trim);
+
+      // Support posts down to back wall/counter
+      [-2.1, 2.1].forEach((px) => {
+        const post = new THREE.Mesh(
+          new THREE.BoxGeometry(0.16, 2.1, 0.16),
+          new THREE.MeshLambertMaterial({ color: 0x3f251a })
+        );
+        post.position.set(px, -2.1, -0.04);
+        group.add(post);
+      });
+
+      // Glowing canvas screen face
+      const face = new THREE.Mesh(
+        new THREE.PlaneGeometry(5.32, 2.62),
+        new THREE.MeshBasicMaterial({ map: this.bigScreenTex })
+      );
+      face.position.z = 0.12;
+      face.userData = {
+        kind: 'big-screen',
+        label: 'Owner Big Screen (Click to toggle Message / Leaderboard)'
+      };
+      group.add(face);
+      this.clickables.push(face);
+
+      // Soft warm glow light emitted from screen
+      const screenLight = new THREE.PointLight(0xf4a261, 0.9, 9, 2);
+      screenLight.position.set(0, 0, 1.1);
+      group.add(screenLight);
+
+      this.scene.add(group);
+
+      this.updateBigScreen(
+        { mode: 'message', leaderboardTab: 'mentors', message: 'Welcome to 2 A.M. Cafe! Ask Gauri anything ☕' },
+        null
+      );
+    }
+
+    updateBigScreen(bigScreen, leaderboards) {
+      if (!this.bigScreenCtx || !this.bigScreenTex) return;
+      const ctx = this.bigScreenCtx;
+      const W = 512;
+      const H = 256;
+
+      // Deep indigo background + subtle lantern grid
+      ctx.fillStyle = '#0e0c1d';
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = 'rgba(244, 162, 97, 0.18)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(8, 8, W - 16, H - 16);
+
+      // Header bar
+      ctx.fillStyle = '#1d183b';
+      ctx.fillRect(10, 10, W - 20, 40);
+      ctx.fillStyle = '#ffb703';
+      ctx.font = 'bold 20px monospace';
+      ctx.textBaseline = 'middle';
+
+      const mode = bigScreen?.mode || 'message';
+      if (mode === 'leaderboard' && leaderboards) {
+        const tab = bigScreen?.leaderboardTab || 'mentors';
+        const titles = {
+          mentors: 'TOP CHANNELS & MENTORS',
+          students: 'TOP STUDY STUDENTS',
+          topics: 'CS ENGINEERING TOPICS',
+          projects: 'TOP STUDENT PROJECTS'
+        };
+        ctx.fillText(`🏆 ${titles[tab] || 'LEADERBOARD'}`, 24, 30);
+
+        const rows = (leaderboards[tab] || []).slice(0, 5);
+        rows.forEach((row, i) => {
+          const y = 78 + i * 33;
+          ctx.fillStyle = i === 0 ? '#ffb703' : '#f5ebd6';
+          ctx.font = 'bold 18px monospace';
+          const name = row.name || row.topic || 'Item';
+          const score = tab === 'students'
+            ? `☕ ${row.coffees}`
+            : tab === 'topics'
+              ? `${row.score} pts`
+              : `▲ ${row.votes || 0}`;
+          ctx.fillText(`${i + 1}. ${name.slice(0, 26)}`, 26, y);
+          ctx.fillStyle = '#7ad7f0';
+          ctx.textAlign = 'right';
+          ctx.fillText(score, W - 26, y);
+          ctx.textAlign = 'left';
+        });
+      } else {
+        ctx.fillText('☕ 2 A.M. OWNER BOARD — GAURI', 24, 30);
+        const msg = (bigScreen?.message || 'Welcome to 2 A.M. Study Cafe!').trim();
+        ctx.fillStyle = '#f5ebd6';
+        ctx.font = 'bold 26px monospace';
+
+        // Word-wrap message cleanly across lines
+        const words = msg.split(/\s+/);
+        const lines = [];
+        let cur = '';
+        words.forEach((w) => {
+          const cand = cur ? `${cur} ${w}` : w;
+          if (cand.length > 26 && cur) {
+            lines.push(cur);
+            cur = w;
+          } else {
+            cur = cand;
+          }
+        });
+        if (cur) lines.push(cur);
+
+        const startY = 128 - ((lines.length - 1) * 34) / 2;
+        lines.slice(0, 4).forEach((ln, i) => {
+          ctx.textAlign = 'center';
+          ctx.fillText(ln, W / 2, startY + i * 34);
+        });
+        ctx.textAlign = 'left';
+
+        ctx.fillStyle = '#f29cb8';
+        ctx.font = '15px monospace';
+        ctx.fillText('Ask Gauri anything • Group Study Table open!', 26, H - 26);
+      }
+
+      this.bigScreenTex.needsUpdate = true;
+    }
+
+    buildGroupStudyTable3D() {
+      const cx = 24.5;
+      const cz = 12.2;
+      const grp = new THREE.Group();
+      grp.position.set(cx, 0, cz);
+
+      const woodTop = new THREE.MeshLambertMaterial({ color: 0x7c4f37 });
+      const woodDark = new THREE.MeshLambertMaterial({ color: 0x3f251a });
+
+      // Wide square wooden group table
+      const top = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.14, 2.4), woodTop);
+      top.position.y = 0.78;
+      top.castShadow = true;
+      top.receiveShadow = true;
+      grp.add(top);
+
+      // 4 sturdy table legs
+      [[-1.25, -0.95], [1.25, -0.95], [-1.25, 0.95], [1.25, 0.95]].forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.75, 0.18), woodDark);
+        leg.position.set(lx, 0.37, lz);
+        leg.castShadow = true;
+        grp.add(leg);
+      });
+
+      // Center warm study lantern + open books/laptops facing all 4 seats
+      const centerLamp = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32, 0.42, 0.32),
+        new THREE.MeshLambertMaterial({ color: 0xffb703, emissive: 0xf4a261, emissiveIntensity: 1.0 })
+      );
+      centerLamp.position.set(0, 1.05, 0);
+      grp.add(centerLamp);
+
+      const gLight = new THREE.PointLight(0xffb703, 1.1, 7.5, 1.8);
+      gLight.position.set(cx, 1.5, cz);
+      this.scene.add(gLight);
+      this.deskLights.push(gLight);
+
+      const laptopMat = new THREE.MeshLambertMaterial({ color: 0x17142e });
+      const screenMat = new THREE.MeshBasicMaterial({ color: 0x5fd1e6 });
+      [
+        { x: -0.75, z: -0.6, ry: 0 },
+        { x: 0.75, z: -0.6, ry: 0 },
+        { x: -0.75, z: 0.6, ry: Math.PI },
+        { x: 0.75, z: 0.6, ry: Math.PI }
+      ].forEach((lp) => {
+        const base = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.04, 0.32), laptopMat);
+        base.position.set(lp.x, 0.87, lp.z);
+        const scr = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.04), screenMat);
+        scr.position.set(lp.x, 1.0, lp.z + (lp.ry === 0 ? 0.14 : -0.14));
+        grp.add(base, scr);
+      });
+
+      // Hitbox for clicking the Group Study Table
+      const hit = new THREE.Mesh(
+        new THREE.BoxGeometry(3.2, 1.4, 2.6),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hit.position.y = 0.7;
+      hit.userData = {
+        kind: 'group-table',
+        label: 'Group Study Table (4 seats — Click to gather squad!)'
+      };
+      grp.add(hit);
+      this.clickables.push(hit);
+
+      this.scene.add(grp);
+
+      // 4 cushioned chairs around the table (facing inward!)
+      const seatDefs = [
+        { name: 'Group Seat 1', x: cx - 0.85, z: cz - 1.55, rotY: 0 },         // North side facing South
+        { name: 'Group Seat 2', x: cx + 0.85, z: cz - 1.55, rotY: 0 },         // North side facing South
+        { name: 'Group Seat 3', x: cx - 0.85, z: cz + 1.55, rotY: Math.PI },   // South side facing North
+        { name: 'Group Seat 4', x: cx + 0.85, z: cz + 1.55, rotY: Math.PI }    // South side facing North
+      ];
+
+      this.groupSeats = seatDefs.map((s) => {
+        const chair = new THREE.Group();
+        chair.position.set(s.x, 0, s.z);
+        const seat = new THREE.Mesh(
+          new THREE.BoxGeometry(0.56, 0.1, 0.54),
+          new THREE.MeshLambertMaterial({ color: 0x52b788 })
+        );
+        seat.position.y = 0.44;
+        seat.castShadow = true;
+        const base = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.4, 0.46), woodDark);
+        base.position.y = 0.2;
+        chair.add(seat, base);
+        this.scene.add(chair);
+        return { ...s, kind: 'group', seatX: s.x, seatZ: s.z };
+      });
+
+      this.groupBadgePos = new THREE.Vector3(cx, 1.95, cz);
+      this.groupBadgeEl = this.createWorldLabel('👥 Group Study Table (4/4)', 'desk-owner');
+    }
+
+    gatherGroupStudy() {
+      if (!this.groupSeats.length) return false;
+      this.groupSessionActive = !this.groupSessionActive;
+
+      const buddies = Array.from(this.friendBuddies.values());
+      if (this.groupSessionActive) {
+        buddies.slice(0, 4).forEach((b, i) => {
+          const seat = this.groupSeats[i];
+          if (!seat) return;
+          b.mesh.position.set(seat.x, 0, seat.z);
+          b.mesh.rotation.y = seat.rotY;
+          b.sitState = 'sit-desk';
+        });
+        if (this.groupBadgeEl) {
+          this.groupBadgeEl.textContent = '👥 Group Study LIVE (4/4) 🔥';
+        }
+        this.showFloatingNote(24.5, 2.2, 12.2, 'Group Study Session Started! 📚', '#52b788');
+      } else {
+        // Return friends back to their assigned desks/sofas
+        const allSeats = [...this.desks, ...this.sofas];
+        buddies.forEach((b, idx) => {
+          const seat = allSeats.find((s) => s.name === b.seatName) || allSeats[idx % allSeats.length];
+          if (!seat) return;
+          const isSofa = seat.kind === 'sofa';
+          b.mesh.position.set(seat.seatX, 0, isSofa ? seat.seatZ + 0.08 : seat.seatZ + 0.06);
+          b.mesh.rotation.y = isSofa ? 0 : Math.PI;
+          b.sitState = isSofa ? 'sit-sofa' : 'sit-desk';
+        });
+        if (this.groupBadgeEl) {
+          this.groupBadgeEl.textContent = '👥 Group Study Table (4 seats)';
+        }
+      }
+      return this.groupSessionActive;
+    }
+
+    setRemoteTyping(data) {
+      if (!data || !data.id) return;
+      const key = data.id;
+      const prev = this.typingBubbles.get(key);
+      if (!data.text) {
+        if (prev) {
+          prev.el.remove();
+          this.typingBubbles.delete(key);
+        }
+        return;
+      }
+      if (prev) {
+        prev.el.textContent = `⌨️ "${data.text}"`;
+        return;
+      }
+      const el = document.createElement('div');
+      el.className = 'world-typing';
+      el.textContent = `⌨️ "${data.text}"`;
+      this.labelsOverlay.appendChild(el);
+      this.typingBubbles.set(key, { el, ownerId: key });
     }
 
     buildPond3D(pondDecorData, W, H) {
@@ -1637,6 +1955,14 @@ window.Cafe3D = (function () {
           if (window.CAFE_UI?.onCounterInteract) window.CAFE_UI.onCounterInteract();
           return;
         }
+        if (ud.kind === 'group-table') {
+          this.gatherGroupStudy();
+          return;
+        }
+        if (ud.kind === 'big-screen') {
+          if (window.CAFE_UI?.onBigScreenClick) window.CAFE_UI.onBigScreenClick();
+          return;
+        }
         if (ud.kind === 'buddy' && ud.buddy) {
           if (window.CAFE_UI?.onEditBuddy) window.CAFE_UI.onEditBuddy(ud.buddy.id);
           return;
@@ -1910,8 +2236,19 @@ window.Cafe3D = (function () {
         this.placeDomEl(this.ownedDeskBadgeEl, this.ownedDeskPos);
       }
 
+      if (this.groupBadgeEl && this.groupBadgePos) {
+        this.placeDomEl(this.groupBadgeEl, this.groupBadgePos);
+      }
+
       this.deskNoteBadges.forEach((entry) => {
         this.placeDomEl(entry.el, entry.pos);
+      });
+
+      this.typingBubbles.forEach((entry) => {
+        const target = this.remotePlayers.get(entry.ownerId)?.mesh;
+        if (!target) return;
+        const p = target.position;
+        this.placeDomEl(entry.el, new THREE.Vector3(p.x, 2.75, p.z));
       });
 
       this.speechBubbles.forEach((entry) => {

@@ -16,7 +16,58 @@ const crypto = require('crypto');
 const DATA_DIR = path.join(__dirname, 'data');
 const STORE_PATH = path.join(DATA_DIR, 'store.json');
 
-const VALID_TOPICS = ['DSA', 'DBMS', 'OS', 'Networks', 'Projects'];
+const VALID_TOPICS = [
+  'Theory of Computation',
+  'Programming & DSA',
+  'Algorithms',
+  'Operating Systems',
+  'Compilers',
+  'Databases & SQL',
+  'Computer Networks',
+  'Security Basics',
+  'Deployment & Edge'
+];
+
+const TOPIC_RESOURCES = {
+  'Theory of Computation': {
+    short: 'TOC',
+    note: 'Automata, Turing Machines, CFG & Decidability — watch long-form deep dives on HackerTube (no shorts!).',
+    resourceName: 'HackerTube',
+    resourceUrl: 'https://www.youtube.com/results?search_query=theory+of+computation+full+course+gate+smashers'
+  },
+  'Programming & DSA': {
+    short: 'DSA',
+    note: 'Arrays, Linked Lists, Trees, Graphs, Recursion & Problem Solving.'
+  },
+  'Algorithms': {
+    short: 'Algo',
+    note: 'Greedy, Dynamic Programming, Divide & Conquer, Complexity & NP.'
+  },
+  'Operating Systems': {
+    short: 'OS',
+    note: 'Processes, Scheduling, Deadlocks, Virtual Memory & File Systems.'
+  },
+  'Compilers': {
+    short: 'Comp',
+    note: 'Lexing, Parsing, ASTs, Semantic Analysis, IR & Optimization.'
+  },
+  'Databases & SQL': {
+    short: 'DBMS',
+    note: 'ER Models, Normalization (3NF/BCNF), Indexing, Transactions & SQL.'
+  },
+  'Computer Networks': {
+    short: 'CN',
+    note: 'OSI/TCP-IP, HTTP, DNS, Routing, Sockets & Congestion Control.'
+  },
+  'Security Basics': {
+    short: 'Sec',
+    note: 'Auth, Hashing, HTTPS/TLS, OWASP Top 10 & Safe Coding.'
+  },
+  'Deployment & Edge': {
+    short: 'Cloud',
+    note: 'CI/CD, Containers, Reverse Proxies, CDNs, Edge Workers & Cloud.'
+  }
+};
 
 const VALID_DESKS = [
   'Window Desk #1',
@@ -126,21 +177,38 @@ function createDefaultStore() {
       }
     ],
     mentors: [
-      { id: 'm-striver', name: 'Striver (takeUforward)', topic: 'DSA', votes: 5, addedBy: 'Gauri' },
-      { id: 'm-abdul', name: 'Abdul Bari', topic: 'OS', votes: 4, addedBy: 'Gauri' },
-      { id: 'm-gatesmashers', name: 'Gate Smashers', topic: 'DBMS', votes: 4, addedBy: 'Gauri' },
-      { id: 'm-neso', name: 'Neso Academy', topic: 'Networks', votes: 3, addedBy: 'Gauri' }
+      { id: 'm-striver', name: 'Take You Forward (Striver)', topic: 'Programming & DSA', votes: 12, addedBy: 'Gauri', rank: 1 },
+      { id: 'm-gatesmashers', name: 'Gate Smashers', topic: 'Theory of Computation', votes: 11, addedBy: 'Gauri', rank: 2 },
+      { id: 'm-abdul', name: 'Abdul Bari', topic: 'Algorithms', votes: 10, addedBy: 'Gauri', rank: 3 },
+      { id: 'm-cwh', name: 'CodeWithHarry', topic: 'Programming & DSA', votes: 9, addedBy: 'Gauri', rank: 4 },
+      { id: 'm-fcc', name: 'FreeCodeCamp', topic: 'Deployment & Edge', votes: 8, addedBy: 'Gauri', rank: 5 },
+      { id: 'm-apna', name: 'Apna College', topic: 'Programming & DSA', votes: 7, addedBy: 'Gauri', rank: 6 },
+      { id: 'm-hackertube', name: 'HackerTube (Long-Form CS)', topic: 'Theory of Computation', votes: 6, addedBy: 'Gauri', rank: 7 }
     ],
     projects: [
-      { id: 'p-2am', name: '2 A.M. Study Cafe', stack: 'Phaser 3 + Socket.IO', author: 'Gauri', votes: 5 },
+      { id: 'p-2am', name: '2 A.M. 3D Study Cafe', stack: 'Three.js + Socket.IO', author: 'Gauri', votes: 5 },
       { id: 'p-queryviz', name: 'SQL Query Visualizer', stack: 'Node.js + SQLite', author: 'Gauri', votes: 2 }
     ],
+    bigScreen: {
+      mode: 'message', // 'message' | 'leaderboard'
+      leaderboardTab: 'mentors',
+      message: 'Welcome to 2 A.M. Cafe! Ask Gauri anything or join the Group Study Table ☕'
+    },
     notes: [
       {
         id: crypto.randomUUID(),
         deskName: 'Window Desk #1',
         author: 'Gauri',
-        topic: 'DSA',
+        topic: 'Theory of Computation',
+        title: 'TOC Long-Form Study Guide (HackerTube)',
+        content: 'Watch deep long-form lectures (no shorts!) on DFA, NFA, Context-Free Grammars & Turing Machines. Pair with Gate Smashers TOC playlist.',
+        createdAt: Date.now()
+      },
+      {
+        id: crypto.randomUUID(),
+        deskName: 'Library Desk #6',
+        author: 'Gauri',
+        topic: 'Programming & DSA',
         title: 'BFS vs DFS Cheat Sheet',
         content: 'Use BFS for shortest path in unweighted graphs (queue). Use DFS for cycle detection & topological sort (recursion/stack).',
         createdAt: Date.now()
@@ -149,15 +217,22 @@ function createDefaultStore() {
     tasks: [
       {
         id: crypto.randomUUID(),
-        title: 'Solve 2 Graph / BFS problems',
-        topic: 'DSA',
+        title: 'Watch 1 long-form TOC lecture on HackerTube',
+        topic: 'Theory of Computation',
         completed: false,
         createdAt: Date.now()
       },
       {
         id: crypto.randomUUID(),
-        title: 'Review 3NF & BCNF normalization',
-        topic: 'DBMS',
+        title: 'Solve 2 Graph / BFS problems (Striver)',
+        topic: 'Programming & DSA',
+        completed: false,
+        createdAt: Date.now()
+      },
+      {
+        id: crypto.randomUUID(),
+        title: 'Review 3NF & BCNF normalization + SQL joins',
+        topic: 'Databases & SQL',
         completed: false,
         createdAt: Date.now()
       }
@@ -198,8 +273,19 @@ function readStore() {
       friendAvatars: Array.isArray(parsed.friendAvatars)
         ? parsed.friendAvatars
         : defaults.friendAvatars,
-      mentors: Array.isArray(parsed.mentors) ? parsed.mentors : defaults.mentors,
+      mentors: Array.isArray(parsed.mentors) && parsed.mentors.length ? parsed.mentors : defaults.mentors,
       projects: Array.isArray(parsed.projects) ? parsed.projects : defaults.projects,
+      bigScreen: parsed.bigScreen && typeof parsed.bigScreen === 'object'
+        ? {
+            mode: parsed.bigScreen.mode === 'leaderboard' ? 'leaderboard' : 'message',
+            leaderboardTab: typeof parsed.bigScreen.leaderboardTab === 'string'
+              ? parsed.bigScreen.leaderboardTab
+              : 'mentors',
+            message: typeof parsed.bigScreen.message === 'string'
+              ? parsed.bigScreen.message.slice(0, 140)
+              : defaults.bigScreen.message
+          }
+        : defaults.bigScreen,
       notes: Array.isArray(parsed.notes) ? parsed.notes : [],
       tasks: Array.isArray(parsed.tasks) ? parsed.tasks : []
     };
@@ -275,11 +361,13 @@ function buildPublicState(data) {
     decorCatalog: DECOR_CATALOG,
     friendAvatars: data.friendAvatars,
     notes: data.notes,
+    bigScreen: data.bigScreen,
     leaderboards: buildLeaderboards(data),
     tier,
     nextTier,
     tiers: MEMBERSHIP_TIERS,
     topics: VALID_TOPICS,
+    topicResources: TOPIC_RESOURCES,
     tasks: data.tasks
   };
 }
@@ -294,7 +382,7 @@ function addTask(title, topic) {
     return { error: 'Task title is required.' };
   }
 
-  const cleanTopic = VALID_TOPICS.includes(topic) ? topic : 'DSA';
+  const cleanTopic = VALID_TOPICS.includes(topic) ? topic : VALID_TOPICS[0];
   const data = readStore();
 
   const newTask = {
@@ -472,7 +560,7 @@ function addNote({ deskName, author, topic, title, content }) {
   const cleanAuthor = typeof author === 'string' && author.trim()
     ? author.trim().slice(0, 18)
     : 'Student';
-  const cleanTopic = VALID_TOPICS.includes(topic) ? topic : 'DSA';
+  const cleanTopic = VALID_TOPICS.includes(topic) ? topic : VALID_TOPICS[0];
 
   const data = readStore();
   const note = {
@@ -509,7 +597,7 @@ function addMentor({ name, topic, addedBy }) {
   if (!cleanName) {
     return { error: 'Mentor or channel name is required.' };
   }
-  const cleanTopic = VALID_TOPICS.includes(topic) ? topic : 'DSA';
+  const cleanTopic = VALID_TOPICS.includes(topic) ? topic : VALID_TOPICS[0];
   const cleanAuthor = typeof addedBy === 'string' && addedBy.trim()
     ? addedBy.trim().slice(0, 18)
     : 'Student';
@@ -643,6 +731,22 @@ function deleteFriendAvatar(id) {
   return { state: buildPublicState(data) };
 }
 
+function updateBigScreen({ mode, leaderboardTab, message }) {
+  const data = readStore();
+  const cur = data.bigScreen || { mode: 'message', leaderboardTab: 'mentors', message: '' };
+  data.bigScreen = {
+    mode: mode === 'leaderboard' ? 'leaderboard' : 'message',
+    leaderboardTab: ['students', 'topics', 'mentors', 'projects'].includes(leaderboardTab)
+      ? leaderboardTab
+      : cur.leaderboardTab || 'mentors',
+    message: typeof message === 'string'
+      ? message.trim().slice(0, 140)
+      : cur.message || 'Welcome to 2 A.M. Cafe!'
+  };
+  writeStore(data);
+  return { state: buildPublicState(data), bigScreen: data.bigScreen };
+}
+
 module.exports = {
   getState,
   addTask,
@@ -659,5 +763,6 @@ module.exports = {
   addProject,
   upvoteProject,
   saveFriendAvatar,
-  deleteFriendAvatar
+  deleteFriendAvatar,
+  updateBigScreen
 };

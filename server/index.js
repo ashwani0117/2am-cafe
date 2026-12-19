@@ -11,6 +11,7 @@
 
 const path = require('path');
 const http = require('http');
+const crypto = require('crypto');
 const express = require('express');
 const { Server } = require('socket.io');
 const store = require('./store');
@@ -23,14 +24,39 @@ const io = new Server(server);
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 
-// Active connected multiplayer avatars in the cafe
+// Private Owner / Host passcode (set HOST_KEY in Render/Railway environment variables!)
+const HOST_KEY = process.env.HOST_KEY || 'gauri-2am-owner';
+const hostSessions = new Set(); // active verified host bearer tokens
+const hostSockets = new Set();  // verified host socket IDs
+
+function isValidHostToken(token) {
+  return typeof token === 'string' && hostSessions.has(token);
+}
+
+function getHostTokenFromReq(req) {
+  const auth = req.headers.authorization || '';
+  if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
+  return req.headers['x-host-token'] || '';
+}
+
+// Active connected multiplayer avatars & recent cafe activity log (Owner-only!)
 const players = new Map();
+const recentActivity = [];
+
+function logActivity(text) {
+  const entry = { text, timestamp: Date.now() };
+  recentActivity.unshift(entry);
+  if (recentActivity.length > 35) recentActivity.pop();
+  hostSockets.forEach((sid) => {
+    io.to(sid).emit('host:activity', entry);
+  });
+}
 
 app.use(express.json());
 app.use(express.static(PUBLIC_DIR));
 
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', app: '2am-cafe', phase: 9, online: players.size });
+  res.json({ status: 'ok', app: '2am-cafe', phase: 10, online: players.size });
 });
 
 // ---------------------------------------------------------------------------
@@ -184,6 +210,50 @@ app.delete('/api/friends/:id', (req, res) => {
   return res.json(result);
 });
 
+// Owner / Host Authentication (ONLY Gauri can verify & unlock Owner mode)
+app.post('/api/host/login', (req, res) => {
+  const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+  if (!passcode || passcode !== HOST_KEY) {
+    return res.status(401).json({ error: 'Invalid owner passcode.' });
+  }
+  const token = crypto.randomBytes(24).toString('hex');
+  hostSessions.add(token);
+  return res.json({ ok: true, token });
+});
+
+app.get('/api/host/verify', (req, res) => {
+  const token = getHostTokenFromReq(req);
+  if (!isValidHostToken(token)) {
+    return res.status(401).json({ ok: false });
+  }
+  return res.json({ ok: true });
+});
+
+// Big 3D Screen above the Cafe Owner (ONLY verified owner can update!)
+app.post('/api/screen', (req, res) => {
+  const token = getHostTokenFromReq(req);
+  if (!isValidHostToken(token)) {
+    return res.status(403).json({ error: 'Owner login required to update the Big Screen.' });
+  }
+  const result = store.updateBigScreen(req.body || {});
+  io.emit('screen:updated', result.bigScreen);
+  logActivity(`Big Screen updated → ${result.bigScreen.mode === 'leaderboard' ? `Leaderboard (${result.bigScreen.leaderboardTab})` : result.bigScreen.message}`);
+  return res.json(result);
+});
+
+app.get('/api/host/overview', (req, res) => {
+  const token = getHostTokenFromReq(req);
+  if (!isValidHostToken(token)) {
+    return res.status(403).json({ error: 'Owner login required.' });
+  }
+  res.json({
+    online: players.size,
+    players: Array.from(players.values()),
+    activity: recentActivity,
+    bigScreen: store.getState().bigScreen
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Phase 5 Socket.IO: Multiplayer Avatars & Live Chat
 // ---------------------------------------------------------------------------
@@ -220,30 +290,56 @@ function sanitizeAvatar(raw) {
 io.on('connection', (socket) => {
   console.log(`[Socket.IO] Client connected: ${socket.id}`);
 
+  socket.on('host:auth', (payload, cb) => {
+    const token = typeof payload?.token === 'string' ? payload.token : '';
+    if (!isValidHostToken(token)) {
+      if (typeof cb === 'function') cb({ ok: false });
+      return;
+    }
+    hostSockets.add(socket.id);
+    const player = players.get(socket.id);
+    if (player) player.isHost = true;
+    socket.emit('host:activity:snapshot', recentActivity);
+    socket.emit('players:snapshot', Array.from(players.values()));
+    if (typeof cb === 'function') cb({ ok: true });
+  });
+
   socket.on('player:join', (payload) => {
     const avatar = sanitizeAvatar(payload?.avatar);
     const name = sanitizeName(payload?.name);
-    const isOwner = avatar.preset === 'gauri';
+    const verifiedHost = isValidHostToken(payload?.hostToken);
+    if (verifiedHost) {
+      hostSockets.add(socket.id);
+    }
 
     const player = {
       id: socket.id,
-      name,
-      avatar,
-      x: isOwner ? 120 : 196,
-      y: isOwner ? 88 : 138,
+      name: verifiedHost ? 'Gauri' : name,
+      avatar: verifiedHost ? { preset: 'gauri', outfitVibe: 'original', accessory: 'none' } : avatar,
+      isHost: verifiedHost,
+      x: verifiedHost ? 120 : 196,
+      y: verifiedHost ? 88 : 138,
       facing: 'down',
       isMoving: false,
       isSitting: false,
-      activeDeskName: null
+      activeDeskName: null,
+      typingDraft: ''
     };
 
     players.set(socket.id, player);
 
-    // Send full list of current players to the newcomer
-    socket.emit('players:snapshot', Array.from(players.values()));
-    // Notify existing players of the new friend
-    socket.broadcast.emit('player:joined', player);
+    // Strip private typing drafts from snapshots sent to regular guests
+    const safeList = Array.from(players.values()).map((p) => (
+      verifiedHost ? p : { ...p, typingDraft: '' }
+    ));
+    socket.emit('players:snapshot', safeList);
+    if (verifiedHost) {
+      socket.emit('host:activity:snapshot', recentActivity);
+    }
+    // Notify existing players of the new friend (never leak typing drafts)
+    socket.broadcast.emit('player:joined', { ...player, typingDraft: '' });
     io.emit('players:count', players.size);
+    logActivity(`${player.name}${player.isHost ? ' (Owner/Host)' : ''} entered the cafe.`);
   });
 
   socket.on('player:update', (payload) => {
@@ -284,6 +380,22 @@ io.on('connection', (socket) => {
     });
   });
 
+  // Live typing preview sent ONLY to verified Owner/Host sockets!
+  socket.on('player:typing', (payload) => {
+    const existing = players.get(socket.id);
+    if (!existing) return;
+    const draft = typeof payload?.text === 'string' ? payload.text.slice(0, 140) : '';
+    existing.typingDraft = draft;
+    hostSockets.forEach((sid) => {
+      if (sid === socket.id) return;
+      io.to(sid).emit('player:typing', {
+        id: socket.id,
+        name: existing.name,
+        text: draft
+      });
+    });
+  });
+
   // Phase 6: Joke Kick between avatars
   socket.on('player:kick', (payload) => {
     const kicker = players.get(socket.id);
@@ -319,14 +431,22 @@ io.on('connection', (socket) => {
       timestamp: Date.now()
     };
 
+    if (activePlayer) {
+      activePlayer.typingDraft = '';
+      io.emit('player:typing', { id: socket.id, name: activePlayer.name, text: '' });
+    }
     io.emit('chat:message', cleanMessage);
+    logActivity(`${cleanMessage.sender}: "${cleanMessage.text}"`);
   });
 
   socket.on('disconnect', (reason) => {
     console.log(`[Socket.IO] Client disconnected: ${socket.id} (${reason})`);
+    hostSockets.delete(socket.id);
+    const leaving = players.get(socket.id);
     if (players.delete(socket.id)) {
       io.emit('player:left', { id: socket.id });
       io.emit('players:count', players.size);
+      if (leaving) logActivity(`${leaving.name} left the cafe.`);
     }
   });
 });

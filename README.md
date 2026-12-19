@@ -160,3 +160,9 @@ Read [the storage and access runbook](docs/p0-operations.md) before using either
 - [x] **Phase 7**: Desk note sharing + seated desk/sofa animations + expanded 10-desk cafe
 - [x] **Phase 8**: Leaderboards (students, topics, mentors/YouTube channels, projects)
 - [x] **Phase 9**: 2 A.M. lighting polish, lo-fi music, friend avatar customizer, Render/Railway deployment
+
+### Vercel solo site
+
+Import the repository root with the Other preset and leave the build and output overrides off. The included `vercel.json` builds with `node scripts/build-static.js` and publishes `dist`. Serving `public` alone omits the Express-provided Three.js and font files. Test locally with `npm ci && node scripts/build-static.js && python3 -m http.server 3000 -d dist` and open localhost.
+
+The solo build uses browser storage on the current origin. Clearing site data removes that progress. It has no shared server, host tools, live tables, chat, rooftop or mail. For multiplayer serve the original Node application with durable storage as described above. Saves are separate between the two modes.

@@ -1,3 +1,4 @@
+const cafeRequest = window.soloRequest || window.fetch.bind(window);
 /**
  * main.js
  * -------
@@ -436,7 +437,7 @@
   document.getElementById('host-logout').addEventListener('click', async () => {
     if (signingOut) return;
     signingOut = true;
-    const result = await fetch('/api/host/logout', {
+    const result = await cafeRequest('/api/host/logout', {
       method: 'POST', headers: { Authorization: 'Bearer ' + hostToken }
     }).catch(() => null);
     signingOut = false;
@@ -448,7 +449,7 @@
   async function editRequest(url, options) {
     const headers = new Headers(options.headers);
     if (isHostMode) headers.set('Authorization', 'Bearer ' + hostToken);
-    const res = await fetch(url, { ...options, headers });
+    const res = await cafeRequest(url, { ...options, headers });
     if (!res.ok) showToast(res.status === 403
       ? 'Only the creator or café host can edit this.' : 'Could not save changes.');
     return res;
@@ -475,7 +476,7 @@
       });
       else joinCafe();
     }
-    fetch('/api/host/overview', {
+    cafeRequest('/api/host/overview', {
       headers: { Authorization: `Bearer ${hostToken}` }
     })
       .then((r) => (r.ok ? r.json() : null))
@@ -498,7 +499,7 @@
       return;
     }
     try {
-      const res = await fetch('/api/host/verify', {
+      const res = await cafeRequest('/api/host/verify', {
         headers: { Authorization: `Bearer ${hostToken}` }
       });
       if (res.ok) {
@@ -522,7 +523,7 @@
     if (!passcode) return;
     hostLoginError.classList.add('hidden');
     try {
-      const res = await fetch('/api/host/login', {
+      const res = await cafeRequest('/api/host/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ passcode })
@@ -740,7 +741,7 @@
 
   async function fetchState() {
     try {
-      const res = await fetch('/api/state');
+      const res = await cafeRequest('/api/state');
       if (!res.ok) return showToast('Saved café data unavailable. Please retry later.');
       const state = await res.json();
       renderCafeState(state);
@@ -757,7 +758,7 @@
       return;
     }
     try {
-      const res = await fetch('/api/welcome-coffee', {
+      const res = await cafeRequest('/api/welcome-coffee', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ studentName: currentProfile.name })
@@ -828,7 +829,7 @@
     const topic = taskTopic.value;
     taskTitle.value = '';
     try {
-      const res = await fetch('/api/tasks', {
+      const res = await cafeRequest('/api/tasks', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title, topic })
@@ -959,7 +960,7 @@
 
   async function claimDesk(deskName) {
     try {
-      const res = await fetch('/api/desk/claim', {
+      const res = await cafeRequest('/api/desk/claim', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ deskName })
@@ -981,7 +982,7 @@
 
   async function buyDecor(itemId) {
     try {
-      const res = await fetch('/api/shop/buy', {
+      const res = await cafeRequest('/api/shop/buy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ itemId })
@@ -1009,7 +1010,7 @@
 
   async function equipDecor(itemId, slot) {
     try {
-      const res = await fetch('/api/desk/equip', {
+      const res = await cafeRequest('/api/desk/equip', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ itemId, slot })
@@ -1134,7 +1135,7 @@
     if (!title || !content) return;
 
     try {
-      const res = await fetch('/api/notes', {
+      const res = await cafeRequest('/api/notes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1291,7 +1292,7 @@
 
   async function upvoteItem(url) {
     try {
-      const res = await fetch(url, { method: 'POST' });
+      const res = await cafeRequest(url, { method: 'POST' });
       if (!res.ok) return;
       const data = await res.json();
       if (data.state) renderCafeState(data.state);
@@ -1314,7 +1315,7 @@
     if (!name) return;
     mentorName.value = '';
     try {
-      const res = await fetch('/api/mentors', {
+      const res = await cafeRequest('/api/mentors', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, topic: mentorTopic.value, addedBy: currentProfile.name })
@@ -1336,7 +1337,7 @@
     projectName.value = '';
     projectStack.value = '';
     try {
-      const res = await fetch('/api/projects', {
+      const res = await cafeRequest('/api/projects', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, stack, author: currentProfile.name })
@@ -1447,7 +1448,7 @@
       return;
     }
     try {
-      const res = await fetch('/api/screen', {
+      const res = await cafeRequest('/api/screen', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1774,7 +1775,11 @@
 
   chatHeaderLabel.textContent = `Cafe Chat (${currentProfile.name})`;
 
-  if (typeof io === 'function') {
+  if (window.soloRequest) {
+    serverLabel.textContent = 'Solo · local saves';
+    serverPill.classList.remove('offline');
+    for (const id of ['online-pill', 'btn-chat-toggle']) document.getElementById(id).style.display = 'none';
+  } else if (typeof io === 'function') {
     socket = io();
 
     socket.on('connect', () => {

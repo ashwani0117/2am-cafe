@@ -4,7 +4,7 @@ function mountStudy({ scene, socket, toast, reload, restore, claim, closeMenus }
   const tabs = book.querySelector('nav');
   const page = book.querySelector('section');
   const feedback = book.querySelector('output');
-  const pages = ['Focus', 'Library', 'Journal', 'Room', 'Letters', 'Rooftop', 'Gauri'];
+  const pages = window.soloRequest ? ['Focus', 'Library', 'Journal', 'Room', 'Gauri'] : ['Focus', 'Library', 'Journal', 'Room', 'Letters', 'Rooftop', 'Gauri'];
   let state,
     offset = 0,
     tab = 'Focus',
@@ -96,7 +96,7 @@ function mountStudy({ scene, socket, toast, reload, restore, claim, closeMenus }
   }
   async function request(input) {
     const before = Date.now();
-    const response = await fetch(
+    const response = await cafeRequest(
       '/api/study',
       input
         ? {
@@ -310,12 +310,17 @@ function mountStudy({ scene, socket, toast, reload, restore, claim, closeMenus }
     }
     if (!p) {
       heading('Keep your own study journal');
-      line(
-        'Save your current name and avatar to start a personal coffee balance, desk and timer. Shared café progress stays intact. Tasks, notes and rankings by name, earned coffees and task count are public.',
-      );
-      line(
-        'Access uses this browser’s visitor cookie. Clearing it loses access. There is no password recovery.',
-      );
+      if (window.soloRequest) {
+        line('Solo café · Your progress stays in this browser. Clearing site data removes your saves.');
+        line('Live tables, letters, rooftop and chat require the multiplayer server.');
+      } else {
+        line(
+          'Save your current name and avatar to start a personal coffee balance, desk and timer. Shared café progress stays intact. Tasks, notes and rankings by name, earned coffees and task count are public.',
+        );
+        line(
+          'Access uses this browser’s visitor cookie. Clearing it loses access. There is no password recovery.',
+        );
+      }
       page.append(button('Save ' + window.CAFE_PROFILE.name + ' & start', save, true));
       return;
     }
@@ -358,7 +363,7 @@ function mountStudy({ scene, socket, toast, reload, restore, claim, closeMenus }
           ),
         );
       }
-      if (!timer || joined) {
+      if (!window.soloRequest && (!timer || joined)) {
         heading('Live table · ' + (table?.members.length || 0) + '/4');
         if (table) line(table.members.join(' · '));
         if (joined) {

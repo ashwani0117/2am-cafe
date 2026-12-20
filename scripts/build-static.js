@@ -34,5 +34,5 @@ function build(out, multiplayerUrl) {
   fs.writeFileSync(path.join(out, 'sw.js'), read('public/sw.js')
     .replace("  '/main.js',", "  '/main.js',\n  '/solo.js',"));
 }
-if (require.main === module) build(path.join(root, 'dist'), process.env.CAFE_MULTIPLAYER_URL);
+if (require.main === module) build(path.join(root, 'dist'), process.env.CAFE_MULTIPLAYER_URL ?? 'https://twoam-cafe.onrender.com');
 module.exports = build;

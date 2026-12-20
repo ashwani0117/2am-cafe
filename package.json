@@ -5,7 +5,7 @@
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
-    "start:second": "node scripts/second-cafe.js",
+    "start:second": "node server/index.js",
     "dev": "node --watch server/index.js",
     "test": "node --test"
   },

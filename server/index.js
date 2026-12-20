@@ -10,6 +10,11 @@
  */
 
 const path = require('path');
+// This branch runs Café 2. Configure storage before store.js captures its path.
+if (require.main === module) {
+  process.env.CAFE_DATA_DIR = path.join(__dirname, 'second-data');
+  process.env.CAFE_INIT = '1';
+}
 const http = require('http');
 const { budget, sessions, visitor, actorFromCookie } = require('./access');
 const express = require('express');
@@ -576,7 +581,7 @@ io.on('connection', (socket) => {
 });
 
 if (require.main === module) server.listen(PORT, '0.0.0.0', () => {
-  console.log(`2 A.M. Study Cafe server running at http://localhost:${PORT}`);
+  console.log(`Café 2 (temporary storage) running at http://localhost:${server.address().port}`);
 });
 
 module.exports = { server, io };

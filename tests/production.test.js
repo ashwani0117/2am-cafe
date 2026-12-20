@@ -38,3 +38,49 @@ test('production requires explicit initialization, guest mode works without host
     await asset.arrayBuffer();
   }
 });
+
+test('Café 2 startup initializes only its own store and preserves orphaned backups', async t => {
+  const { spawn } = require('node:child_process');
+  const root = fs.mkdtempSync(path.join(__dirname, '../.second-test-'));
+  const serverDir = path.join(root, 'server');
+  fs.mkdirSync(serverDir);
+  fs.symlinkSync(path.resolve(__dirname, '../public'), path.join(root, 'public'), 'junction');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const file of fs.readdirSync(path.join(__dirname, '../server'))) {
+    if (file.endsWith('.js')) fs.copyFileSync(path.join(__dirname, '../server', file), path.join(serverDir, file));
+  }
+  const scripts = require('../package.json').scripts;
+  const inherited = path.join(root, 'primary');
+  const file = path.join(serverDir, 'second-data/store.json');
+  async function check(command, status) {
+    const [exe, ...args] = scripts[command].split(' ');
+    const child = spawn(exe, args, {
+      cwd: root,
+      stdio: ["ignore", "pipe", "inherit"],
+      env: { ...process.env, NODE_ENV: 'production', CAFE_DATA_DIR: inherited, CAFE_INIT: '0', PORT: '0' }
+    });
+    try {
+      const [line] = await Promise.race([
+        once(child.stdout, 'data'),
+        once(child, 'exit').then(() => { throw Error('Server exited before listening'); })
+      ]);
+      const port = line.toString().match(/localhost:(\d+)/)[1];
+      const res = await fetch('http://127.0.0.1:' + port + '/health');
+      assert.equal(res.status, status);
+      assert.equal(fs.existsSync(inherited), false);
+    } finally {
+      if (child.exitCode === null) {
+        child.kill();
+        await once(child, 'exit');
+      }
+    }
+  }
+  await check('start', 200);
+  const saved = fs.readFileSync(file);
+  await check('start:second', 200);
+  assert.deepEqual(fs.readFileSync(file), saved);
+  fs.renameSync(file, file + '.bak');
+  await check('start', 503);
+  assert.equal(fs.existsSync(file), false);
+  assert.deepEqual(fs.readFileSync(file + '.bak'), saved);
+});

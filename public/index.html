@@ -45,6 +45,7 @@
     </span>
     <button id="btn-tools" type="button" aria-expanded="false" aria-controls="cafe-tools">☰ Menu</button>
     <div id="cafe-tools" hidden>
+      <button id="welcome-again" type="button">How to play</button>
       <button id="cabin-open" type="button" aria-haspopup="dialog">Meeting cabin</button>
       <button id="btn-shop-toggle" type="button" aria-expanded="false" title="Claim your personal desk & buy decorations">
         Desk &amp; Shop (<span id="hud-balance-count">0</span>☕)
@@ -370,10 +371,16 @@
             <canvas aria-hidden="true" id="avatar-sky" width="96" height="124"></canvas>
             <canvas id="avatar-preview" width="96" height="192"></canvas>
           </div>
+          <button id="welcome-style" class="welcome-only btn-secondary" type="button">Edit avatar</button>
           <button id="btn-avatar-random" type="button" class="btn-secondary">Randomize</button>
         </div>
 
         <div class="avatar-form-col">
+          <section id="welcome-copy" class="welcome-only">
+            <h1>Study at your own pace, together.</h1>
+            <p>Pick a task, like finishing a problem set. Use <strong>Study</strong> to focus alone or join friends at a shared table.</p>
+            <p>Complete a focus session to earn coffee for your desk décor.</p>
+          </section>
           <label class="field-label" for="avatar-target">Editing</label>
           <select id="avatar-target" class="avatar-target-select"></select>
 
@@ -405,6 +412,7 @@
           <p class="modal-hint">Second café · Temporary saves may reset when this free server restarts.</p>
           <div class="modal-actions-row">
             <button id="btn-buddy-delete" type="button" class="btn-danger hidden">Remove</button>
+            <button id="welcome-focus" type="button" class="welcome-only btn-primary">Set up a focus session →</button>
             <button id="btn-avatar-enter" type="submit" class="btn-primary">Enter café  →</button>
           </div>
         </div>

@@ -356,7 +356,25 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
     syncAvatarModalFields();
   });
 
+  const welcomeTitle = document.getElementById('avatar-modal-title');
+  const guideKey = '2am_intro_seen';
+  if (window.soloRequest) {
+    const intro = document.getElementById('welcome-copy');
+    intro.querySelector('h1').textContent = 'A quiet café for focused study.';
+    intro.querySelector('p').textContent = 'Pick a task, like finishing a problem set. Set a study timer or browse the shelves for engineering notes.';
+    avatarModal.querySelector('.modal-hint').textContent = 'Solo café · Progress is saved in this browser.';
+  }
+  function welcomeMode(on) {
+    avatarModal.classList.toggle('welcoming', on);
+    welcomeTitle.textContent = on ? 'Welcome to 2 A.M.' : 'Your café avatar';
+    btnAvatarEnter.textContent = on ? 'Explore the café' : 'Enter café →';
+    avatarModal.querySelector('.modal-card').scrollTop = 0;
+  }
   function setAvatarModalOpen(open, targetVal = 'self') {
+    if (!open && avatarModal.classList.contains('welcoming')) {
+      localStorage.setItem(guideKey, '1');
+      welcomeMode(false);
+    }
     avatarModal.classList.toggle('hidden', !open);
     if (open) {
       populateAvatarTargetDropdown(targetVal);
@@ -576,7 +594,22 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
   // Guests always see the Avatar Creator; Owner mode only unlocks after server passcode check!
   if (!wantsHost && !hostToken) {
     setAvatarModalOpen(true);
+    welcomeMode(!localStorage.getItem(guideKey) && !localStorage.getItem('2am_profile'));
   }
+  document.getElementById('welcome-again').onclick = () => {
+    closeMenus();
+    setAvatarModalOpen(true);
+    welcomeMode(true);
+  };
+  document.getElementById('welcome-style').onclick = () => {
+    localStorage.setItem(guideKey, '1');
+    welcomeMode(false);
+    avatarNameInput.focus();
+  };
+  document.getElementById('welcome-focus').onclick = async () => {
+    await applyAndBroadcastProfile();
+    journal.open('Focus');
+  };
   tryVerifySavedHostToken();
 
   function showToast(message) {
@@ -1770,7 +1803,8 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
   avatarNameInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      applyAndBroadcastProfile();
+      if (avatarModal.classList.contains('welcoming')) document.getElementById('welcome-focus').click();
+      else applyAndBroadcastProfile();
     }
   });
 

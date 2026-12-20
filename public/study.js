@@ -309,7 +309,8 @@ function mountStudy({ scene, socket, toast, reload, restore, claim, closeMenus }
       return;
     }
     if (!p) {
-      heading('Keep your own study journal');
+      heading(tab === 'Focus' ? 'Choose what to work on' : 'Keep your own study journal');
+      if (tab === 'Focus') line('Think of one small goal. Save your profile, then pick a timer from 5 to 45 minutes.');
       if (window.soloRequest) {
         line('Solo café · Your progress stays in this browser. Clearing site data removes your saves.');
         line('Live tables, letters, rooftop and chat require the multiplayer server.');
@@ -321,7 +322,7 @@ function mountStudy({ scene, socket, toast, reload, restore, claim, closeMenus }
           'Temporary server. Saves can reset on restart. Clearing your visitor cookie also removes access.',
         );
       }
-      page.append(button('Save ' + window.CAFE_PROFILE.name + ' & start', save, true));
+      page.append(button('Save ' + window.CAFE_PROFILE.name + ' & continue', save, true));
       return;
     }
     if (tab === 'Focus') {

@@ -515,3 +515,53 @@ aside,
   #walk-pad.steering { border-color: var(--gold); }
   .zone-inspector { display: none; }
 }
+
+/* A first visit uses the same character and entry actions as the editor. */
+#avatar-modal:not(.welcoming) .welcome-only,
+#avatar-modal.welcoming :is(#btn-avatar-random, #avatar-target, #opt-preset, .custom-fields, .field-label:not([for="avatar-name"])) {
+  display: none;
+}
+#avatar-modal.welcoming .modal-card {width:min(660px,100%)}
+.welcoming .avatar-preview-col {align-self:center}
+#welcome-copy {display:grid;gap:12px;margin-bottom:8px}
+#welcome-copy h1 {
+  margin:0;
+  font:700 clamp(26px,3.2vw,34px)/1.04 'Pixelify Sans',sans-serif;
+  color:#ffcf8b;
+  text-wrap:balance;
+}
+#welcome-copy p {margin:0;font:15px/1.48 system-ui;color:#f2eafa}
+#welcome-copy strong {color:#9ee2cd}
+#welcome-copy p:last-child {
+  padding:9px 12px;
+  border-left:3px solid #ffbe74;
+  background:#362940;
+  color:#ffdeaa;
+  font-size:14px;
+  border-radius:0 8px 8px 0;
+}
+.welcoming .modal-actions-row {display:grid;grid-template-columns:1fr;gap:6px}
+.welcoming .modal-actions-row button {width:100%;min-height:44px;font-size:17px}
+#avatar-modal.welcoming #btn-avatar-enter {background:transparent;color:#eadbff;border:1px solid #655583;box-shadow:none}
+#avatar-modal.welcoming .modal-hint {display:block;margin:0;font:12px/1.35 system-ui;color:#c6b9d8}
+@media(max-width:510px) {
+  .welcoming .avatar-modal-body {flex-direction:column-reverse}
+  .welcoming .avatar-preview-col {display:flex;flex-direction:row;justify-content:center}
+  #avatar-modal.welcoming .avatar-stage {width:88px;height:88px;min-height:0}
+  .welcoming #avatar-preview {height:80px;margin-bottom:4px}
+  #welcome-copy {gap:8px}
+  #welcome-copy p {font-size:14px}
+}
+@media(max-height:490px) {
+  #welcome-copy h1 {font-size:22px}
+  #welcome-copy p {font-size:13px;line-height:1.3}
+  #welcome-copy {gap:6px}
+  .welcoming .modal-actions-row {position:static}
+}
+@media(max-height:490px) and (min-width:511px) {
+  .welcoming .modal-actions-row {grid-template-columns:1.35fr 1fr;margin-top:0;padding:0}
+  .welcoming .modal-actions-row button {font-size:14px;padding:4px}
+  #welcome-copy {margin-bottom:0}
+  #welcome-copy p:last-child {padding:4px 8px;font-size:13px}
+  #avatar-modal.welcoming .modal-hint {font-size:11px}
+}

@@ -1,9 +1,11 @@
-#hud-toolbar > #drinks-open {
-  color: var(--gold);
-  background: var(--glass);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 4px 0 #0d0b22a8;
+@media (max-width: 740px) {
+  #hud-toolbar > #drinks-open {
+    color: var(--gold);
+    background: var(--glass);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: 0 4px 0 #0d0b22a8;
+  }
 }
 #host-panel > * { flex-shrink: 0; }
 #hud-toolbar #class-shortcut { color: var(--gold); }
@@ -174,4 +176,21 @@
   #drinks canvas { width: 32px; }
   #drinks-grid { padding: 6px; gap: 5px; }
   #drinks-status { padding-bottom: 5px; }
+}
+
+@media (min-width: 741px) {
+  #drinks {
+    margin: var(--panel-top) auto auto 12px;
+    width: 352px;
+    max-height: calc(100dvh - var(--panel-top) - 14px);
+    border: 2px solid var(--indigo-border);
+    border-radius: 0;
+    box-shadow: 0 10px 28px #0008;
+  }
+  #drinks::backdrop { background: transparent; }
+  #drinks h2 { font-size: 14px; }
+  #drinks-grid { gap: 8px; padding: 10px; }
+  #drinks article { border-radius: 0; padding: 10px; gap: 6px; }
+  #drinks h3 { font-size: 14px; }
+  #drinks-grid button { border-radius: 0; padding: 5px; min-height: 30px; font-size: 13px; }
 }

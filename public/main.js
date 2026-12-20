@@ -1674,7 +1674,6 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
     btnGroupStudy.textContent = active ? 'Group LIVE 🔥' : 'Group 👥';
   });
 
-  setChatOpen(false);
   btnChatToggle.addEventListener('click', () => {
     setChatOpen(chatPanel.classList.contains('collapsed'));
   });
@@ -1869,7 +1868,7 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
       mySocketId = socket.id;
       serverPill.classList.remove('offline');
       serverPill.classList.add('online');
-      serverLabel.textContent = 'Café 2 · Live';
+      serverLabel.textContent = 'Server OK';
 
       joinCafe();
       if (hasConnected) fetchState();
@@ -2191,6 +2190,50 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
     tools.hidden = !open;
     menu.setAttribute('aria-expanded', String(open));
   }
+  // Move the existing controls so both layouts share handlers, state and tab order.
+  const toolbar = document.getElementById('hud-toolbar');
+  const dock = document.getElementById('cafe-dock');
+  const mobileTools = [...tools.children];
+  const mobileDock = [...dock.children];
+  const drinksButton = document.getElementById('drinks-open');
+  const classicControls = [
+    btnAvatarOpen, btnTasksToggle, btnShopToggle, btnNotesToggle, drinksButton,
+    btnRanksToggle, btnOverview, btnBounds, document.getElementById('class-help'),
+    btnKick, document.getElementById('pond-toss'), btnGroupStudy, btnHostToggle,
+    btnNightMode, document.getElementById('ambience'), musicSelect, btnChatToggle,
+    btnInstallApp, document.getElementById('open-study'), stand
+  ];
+  const wide = matchMedia('(min-width: 741px)');
+  function layoutToolbar() {
+    showTools(false);
+    if (wide.matches) {
+      menu.before(...classicControls);
+    } else {
+      tools.append(...mobileTools);
+      dock.append(...mobileDock);
+    }
+  }
+  layoutToolbar();
+  wide.addEventListener('change', layoutToolbar);
+
+  // The number of rows changes with the host, install and seat controls.
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty('--toolbar-height', toolbar.offsetHeight + 'px');
+  }).observe(toolbar);
+
+  const showPanels = matchMedia('(min-width: 900px) and (min-height: 520px)');
+  function layoutPanels() {
+    const expand = showPanels.matches;
+    if (expand && [hostPanel, shopPanel, notesPanel, ranksPanel].every(panel => panel.classList.contains('collapsed'))) {
+      setTasksOpen(true);
+    } else if (!expand) {
+      setTasksOpen(false);
+    }
+    setChatOpen(expand && !window.soloRequest);
+  }
+  layoutPanels();
+  showPanels.addEventListener('change', layoutPanels);
+
   menu.addEventListener('click', () => showTools(tools.hidden));
   document.addEventListener('click', e => {
     if (menu.contains(e.target)) return;
@@ -2281,6 +2324,7 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
   updatePreferences();
   function closeMenus() {
     showTools(false);
+    if (showPanels.matches) return;
     for (const close of [setTasksOpen, setShopOpen, setNotesOpen, setRanksOpen, setHostOpen, setChatOpen]) {
       close(false);
     }

@@ -5,7 +5,7 @@
  * /socket.io/* requests network-only for real-time multiplayer.
  */
 
-const CACHE_NAME = '2am-cafe-3d-v23-classroom';
+const CACHE_NAME = '2am-cafe-3d-v24-classic';
 const SHELL_ASSETS = [
   '/',
   '/index.html',

@@ -32,7 +32,7 @@
 
   <!-- Bottom-Left Crisp Cursor Inspector -->
   <div id="zone-inspector" class="zone-inspector">
-    WASD to walk  ·  Right-drag to orbit  ·  Scroll to zoom
+    WASD / Click to walk · Right-drag to orbit · Wheel to zoom · Click a desk or sofa to sit
   </div>
 
   <!-- Top-Right Interactive Toolbar -->
@@ -42,9 +42,9 @@
       <span id="server-label">Connecting</span>
     </span>
     <span id="online-pill" class="pill" title="Friends currently in the cafe">
-      <strong id="online-count">1</strong> online
+      <span class="wide-label">Online:</span> <strong id="online-count">1</strong> <span class="narrow-label">online</span>
     </span>
-    <button id="drinks-open" type="button" aria-label="Café menu" aria-haspopup="dialog"><span>☕</span> Menu</button>
+    <button id="drinks-open" type="button" aria-label="Café menu" aria-haspopup="dialog">Menu <span>☕</span></button>
     <button id="btn-tools" type="button" aria-expanded="false" aria-controls="cafe-tools">☰ Tools</button>
     <div id="cafe-tools" hidden>
       <button id="class-login" type="button">Host sign in</button>
@@ -102,8 +102,8 @@
       <button id="btn-avatar-open" type="button" title="Customize your avatar or switch character">
         Avatar
       </button>
-      <button id="btn-tasks-toggle" type="button" aria-expanded="false" title="Toggle Study Tasks & Coffee Badges">
-        Tasks <span id="hud-tier-badge">🌙</span>
+      <button id="btn-tasks-toggle" type="button" aria-label="Study tracker and badges" aria-expanded="false" title="Toggle Study Tasks & Coffee Badges">
+        <span class="narrow-label">Tasks</span> <span id="hud-tier-badge">🌙</span>
         <span id="hud-tier-name">Night Owl</span>
         <span class="coffee-count">☕ <span id="hud-coffee-count">0</span></span>
       </button>

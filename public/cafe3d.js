@@ -1952,6 +1952,7 @@ window.Cafe3D = (function () {
           window.CAFE_UI.onHoverZone({ label: infoLabel, walkable, tx, ty: tz });
         }
       };
+      bindCafeJoystick(document.getElementById("walk-pad"), this);
       bindCafePointers(dom, this, e => {
         const hit = this.raycastFromPointer(e);
         if (!hit) return;
@@ -2100,8 +2101,8 @@ window.Cafe3D = (function () {
 
       // 4. Local Player Movement & Sitting
       if (this.localPlayer && !window.CAFE_UI?.isTyping?.()) {
-        let vx = 0;
-        let vz = 0;
+        let vx = this.stick?.x ?? 0;
+        let vz = this.stick?.z ?? 0;
         if (this.keys['KeyA'] || this.keys['ArrowLeft']) vx -= 1;
         if (this.keys['KeyD'] || this.keys['ArrowRight']) vx += 1;
         if (this.keys['KeyW'] || this.keys['ArrowUp']) vz -= 1;
@@ -2143,7 +2144,7 @@ window.Cafe3D = (function () {
         let movingNow = false;
         if (!this.isSitting && (vx !== 0 || vz !== 0)) {
           const len = Math.hypot(vx, vz) || 1;
-          const speed = 6.2 * dt;
+          const speed = 6.2 * dt * Math.min(1, len);
           const stepX = (vx / len) * speed;
           const stepZ = (vz / len) * speed;
 

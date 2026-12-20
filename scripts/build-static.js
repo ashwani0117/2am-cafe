@@ -4,7 +4,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 
-function build(out) {
+function build(out, multiplayerUrl) {
   fs.cpSync(path.join(root, 'public'), out, { recursive: true });
   const vendor = path.join(out, 'vendor');
   fs.mkdirSync(vendor, { recursive: true });
@@ -22,10 +22,17 @@ function build(out) {
   const wrap = file => '(require, module) => {\n' + read(file) + '\n}';
   fs.writeFileSync(path.join(out, 'solo.js'),
     '(' + require('./solo').toString() + ')(' + wrap('server/study.js') + ',' + wrap('server/store.js') + ');');
-  const html = read('public/index.html').replace('/socket.io/socket.io.js', '/solo.js');
+  let html = read('public/index.html').replace('/socket.io/socket.io.js', '/solo.js');
+  if (multiplayerUrl) {
+    const url = new URL(multiplayerUrl);
+    if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+      throw new Error('CAFE_MULTIPLAYER_URL must be a public HTTPS origin');
+    }
+    html = html.replace('id="invite-cafe" hidden', 'id="invite-cafe" data-server="' + url.origin + '"');
+  }
   fs.writeFileSync(path.join(out, 'index.html'), html);
   fs.writeFileSync(path.join(out, 'sw.js'), read('public/sw.js')
     .replace("  '/main.js',", "  '/main.js',\n  '/solo.js',"));
 }
-if (require.main === module) build(path.join(root, 'dist'));
+if (require.main === module) build(path.join(root, 'dist'), process.env.CAFE_MULTIPLAYER_URL);
 module.exports = build;

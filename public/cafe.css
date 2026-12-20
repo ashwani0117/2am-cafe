@@ -483,3 +483,35 @@ aside,
     font-size: 14px;
   }
 }
+
+#walk-pad { display: none; }
+@media (any-pointer: coarse) {
+  body:not(.in-space):not(:has(#avatar-modal:not(.hidden), #study-book[open], .modal-backdrop:not(.hidden))) #walk-pad {
+    position: fixed;
+    display: grid;
+    place-items: center;
+    left: var(--edge);
+    bottom: calc(var(--bottom) + 66px);
+    width: clamp(94px, 27vmin, 124px);
+    aspect-ratio: 1;
+    z-index: 15;
+    border: 2px solid #ffdaa47a;
+    border-radius: 50%;
+    background: radial-gradient(circle, #19173396 46%, #51436685 48%, #191733bc 52%);
+    box-shadow: 0 4px 16px #09041f50;
+    touch-action: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  #walk-pad span {
+    width: 43%;
+    aspect-ratio: 1;
+    pointer-events: none;
+    border: 2px solid #ffdfa8;
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 30%, #ffe5ae, #d48a55);
+    box-shadow: 0 3px 0 #663f47, 0 5px 12px #120a2b99;
+  }
+  #walk-pad.steering { border-color: var(--gold); }
+  .zone-inspector { display: none; }
+}

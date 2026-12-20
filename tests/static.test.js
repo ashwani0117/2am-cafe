@@ -33,3 +33,14 @@ test('Vercel shell is self-contained and solo rewards survive reload', async t =
   assert.equal(restored.profile.balance, 1);
   assert.equal(restored.timer.end, focus.timer.end);
 });
+
+test('solo build only exposes a configured public multiplayer origin', t => {
+  const out = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'cafe-link-'));
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  const html = () => fs.readFileSync(path.join(out, 'index.html'), 'utf8');
+  build(out);
+  assert.match(html(), /id="invite-cafe" hidden/);
+  build(out, 'https://cafe.example.org/');
+  assert.match(html(), /data-server="https:\/\/cafe.example.org"/);
+  assert.throws(() => build(out, 'https://cafe.example.org/deploy?token=private'), /public HTTPS/);
+});

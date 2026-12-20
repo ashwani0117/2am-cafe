@@ -61,3 +61,47 @@ function bindCafePointers(dom, camera, tap, hover) {
     { passive: false },
   );
 }
+
+// Capture just the steering finger. Other fingers remain available for orbit and zoom.
+function bindCafeJoystick(pad, player) {
+  const stick = player.stick = { x: 0, z: 0 };
+  const knob = pad.firstElementChild;
+  let owner = null;
+  function reset() {
+    owner = null;
+    stick.x = stick.z = 0;
+    knob.style.transform = '';
+    pad.classList.remove('steering');
+  }
+  function update(e) {
+    if (owner !== e.pointerId) return;
+    const rect = pad.getBoundingClientRect();
+    const radius = (rect.width - knob.offsetWidth) / 2;
+    if (radius <= 0 || window.CAFE_UI?.isTyping()) return reset();
+    const dx = e.clientX - rect.left - rect.width / 2;
+    const dz = e.clientY - rect.top - rect.height / 2;
+    const distance = Math.hypot(dx, dz);
+    const travel = Math.min(distance, radius);
+    const gain = Math.max(0, (travel / radius - 0.15) / 0.85);
+    const x = dx / (distance || 1);
+    const z = dz / (distance || 1);
+    stick.x = x * gain;
+    stick.z = z * gain;
+    knob.style.transform = `translate(${x * travel}px, ${z * travel}px)`;
+  }
+  pad.addEventListener('pointerdown', e => {
+    if (owner !== null || e.button !== 0) return;
+    e.preventDefault();
+    pad.setPointerCapture(e.pointerId);
+    owner = e.pointerId;
+    pad.classList.add('steering');
+    update(e);
+  });
+  pad.addEventListener('pointermove', update);
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    pad.addEventListener(type, e => { if (owner === e.pointerId) reset(); });
+  }
+  for (const type of ['blur', 'resize', 'pagehide']) window.addEventListener(type, reset);
+  document.addEventListener('visibilitychange', reset);
+  document.addEventListener('focusin', () => { if (window.CAFE_UI?.isTyping()) reset(); });
+}

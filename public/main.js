@@ -1775,6 +1775,23 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
 
   chatHeaderLabel.textContent = `Cafe Chat (${currentProfile.name})`;
 
+  const invite = document.getElementById('invite-cafe');
+  invite.addEventListener('click', async () => {
+    if (window.soloRequest) {
+      if (invite.dataset.server) location.assign(invite.dataset.server);
+      return;
+    }
+    const url = location.origin + '/';
+    try {
+      if (navigator.share) await navigator.share({ title: '2 A.M. Study Café', url });
+      else {
+        await navigator.clipboard.writeText(url);
+        showToast('Café link copied');
+      }
+    } catch (error) {
+      if (error.name !== 'AbortError') window.prompt('Copy your café link', url);
+    }
+  });
   if (window.soloRequest) {
     serverLabel.textContent = 'Solo · local saves';
     serverPill.classList.remove('offline');
@@ -1783,6 +1800,8 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
     socket = io();
 
     socket.on('connect', () => {
+      invite.textContent = 'Invite friends';
+      invite.hidden = false;
       socketConnected = true;
       mySocketId = socket.id;
       serverPill.classList.remove('offline');
@@ -1809,6 +1828,7 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
     socket.on('disconnect', () => {
       for (const id of typingBySocket.keys()) window.CAFE_SCENE?.setRemoteTyping({ id, active: false });
       typingBySocket.clear();
+      invite.hidden = true;
       socketConnected = false;
       hasJoined = false;
       serverPill.classList.remove('online');
@@ -2070,7 +2090,7 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
   const motion = document.getElementById('motion');
   const mute = document.getElementById('mute');
   const touch = matchMedia('(pointer: coarse)');
-  if (touch.matches) zoneInspector.textContent = 'Tap to walk or sit · Drag to orbit · Pinch to zoom';
+  if (touch.matches) zoneInspector.textContent = 'Joystick to walk · Tap to sit · Drag to orbit';
   function showTools(open) {
     if (open && innerWidth < 740) setChatOpen(false);
     tools.hidden = !open;

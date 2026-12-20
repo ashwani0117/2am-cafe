@@ -116,3 +116,36 @@ test('weather toggles reuse geometry, keep rain outside and cap nearby lights', 
   assert.equal(scene.background, night);
   assert.equal(scene.children.length, initial);
 });
+
+test('joystick filters drift, clamps diagonal travel and releases its steering finger', () => {
+  const pad = new EventTarget();
+  pad.setPointerCapture = () => {};
+  pad.classList = { add() {}, remove() {} };
+  pad.firstElementChild = { offsetWidth: 40, style: {} };
+  pad.getBoundingClientRect = () => ({ width: 100, height: 100, left: 0, top: 0 });
+  const window = new EventTarget();
+  const document = new EventTarget();
+  const player = {};
+  load('controls.js', { window, document }).bindCafeJoystick(pad, player);
+  function send(type, pointerId, clientX, clientY) {
+    pad.dispatchEvent(Object.assign(new Event(type), { pointerId, clientX, clientY, button: 0 }));
+  }
+  const speed = () => Math.hypot(player.stick.x, player.stick.z);
+  send('pointerdown', 1, 53, 50);
+  assert.equal(speed(), 0);
+  send('pointermove', 1, 65, 50);
+  assert.ok(speed() > 0 && speed() < 0.5);
+  send('pointermove', 1, 160, -60);
+  send('pointerdown', 2, 50, 50);
+  send('pointerup', 2);
+  assert.ok(Math.abs(speed() - 1) < 1e-8);
+  assert.ok(player.stick.z < 0 && player.stick.x > 0);
+  send('pointercancel', 1);
+  assert.equal(speed(), 0);
+  for (const event of ['blur', 'resize', 'pagehide']) {
+    send('pointerdown', 1, 90, 50);
+    assert.equal(speed(), 1);
+    window.dispatchEvent(new Event(event));
+    assert.equal(speed(), 0);
+  }
+});

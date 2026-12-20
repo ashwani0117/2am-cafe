@@ -318,7 +318,7 @@ function mountStudy({ scene, socket, toast, reload, restore, claim, closeMenus }
           'Save your current name and avatar to start a personal coffee balance, desk and timer. Shared café progress stays intact. Tasks, notes and rankings by name, earned coffees and task count are public.',
         );
         line(
-          'Access uses this browser’s visitor cookie. Clearing it loses access. There is no password recovery.',
+          'Temporary server. Saves can reset on restart. Clearing your visitor cookie also removes access.',
         );
       }
       page.append(button('Save ' + window.CAFE_PROFILE.name + ' & start', save, true));

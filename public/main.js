@@ -1806,7 +1806,7 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
       mySocketId = socket.id;
       serverPill.classList.remove('offline');
       serverPill.classList.add('online');
-      serverLabel.textContent = 'Connected';
+      serverLabel.textContent = 'Café 2 · Live';
 
       joinCafe();
       if (hasConnected) fetchState();

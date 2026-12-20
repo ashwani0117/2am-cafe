@@ -1,13 +1,16 @@
+# Only for a NEW Blueprint on dev/second-cafe. Do not sync over an existing service.
 services:
   - type: web
-    name: 2am-cafe
+    name: twoam-cafe-social
+    branch: dev/second-cafe
     runtime: node
     plan: free
-    buildCommand: npm install
-    startCommand: npm start
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --omit=dev
+    startCommand: npm run start:second
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
         value: production
       - key: HOST_KEY
-        sync: false
+        generateValue: true

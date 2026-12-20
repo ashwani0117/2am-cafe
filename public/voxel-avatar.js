@@ -183,6 +183,29 @@ window.VoxelAvatar3D = (function () {
   /**
    * Builds a complete articulated 3D Voxel Character (~1.75 units tall).
    */
+  function createDistantAvatar(cfg) {
+    const colors = resolveColors(cfg);
+    const blocks = [
+      [0, 1.54, 0, 0.55, 0.54, 0.5, colors.skin],
+      [0, 1.81, 0, 0.59, 0.18, 0.56, colors.hairColor],
+      [0, 1.52, -0.21, 0.58, colors.hairStyle === 'long' ? 0.85 : 0.4, 0.16, colors.hairDark],
+      [0, 0.96, 0, 0.52, 0.65, 0.3, colors.topOuter]
+    ];
+    for (const side of [-1, 1]) {
+      blocks.push(
+        [side * 0.13, 0.32, 0, 0.22, 0.62, 0.24, colors.pants],
+        [side * 0.36, 0.98, 0, 0.17, 0.56, 0.26, colors.topOuter],
+        [side * 0.12, 1.53, 0.25, 0.06, 0.08, 0.03, '#251925']
+      );
+    }
+    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial(), blocks.length);
+    blocks.forEach(([x, y, z, w, h, d, color], i) => {
+      mesh.setMatrixAt(i, new THREE.Matrix4().makeScale(w, h, d).setPosition(x, y, z));
+      mesh.setColorAt(i, new THREE.Color(color));
+    });
+    return mesh;
+  }
+
   function createAvatarMesh(cfg) {
     const spec = resolveColors(cfg);
     const root = new THREE.Group();
@@ -542,6 +565,7 @@ window.VoxelAvatar3D = (function () {
 
   return {
     createAvatarMesh,
+    createDistantAvatar,
     animateAvatar
   };
 })();

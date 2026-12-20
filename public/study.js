@@ -237,7 +237,7 @@ function mountStudy({ scene, socket, toast, reload, restore, claim, closeMenus }
       const notes = data.notes.filter((n) => n.topic === selectedTopic);
       heading('Desk notes · ' + notes.length);
       for (const n of notes) line(n.title + ' · ' + n.author + '\n' + n.content);
-      if (!notes.length) line('Pin the first note from Menu → Notes.');
+      if (!notes.length) line('Pin the first note from Tools → Notes.');
       return;
     }
     if (tab === 'Gauri') {

@@ -8,6 +8,7 @@ function build(out, multiplayerUrl) {
   fs.cpSync(path.join(root, 'public'), out, { recursive: true });
   const vendor = path.join(out, 'vendor');
   fs.mkdirSync(vendor, { recursive: true });
+  fs.copyFileSync(require.resolve('qrcode-generator'), path.join(vendor, 'qrcode.js'));
   const fonts = path.dirname(require.resolve('@fontsource/pixelify-sans'));
   const three = path.dirname(require.resolve('three'));
   for (const weight of [400, 700]) {

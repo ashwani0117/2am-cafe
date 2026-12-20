@@ -21,6 +21,7 @@ const express = require('express');
 const { Server } = require('socket.io');
 const store = require('./store');
 const { tracker, spawn } = require('./movement');
+const cafeDrinks = require('../public/cafe-menu');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -53,7 +54,10 @@ const hostSessions = sessions(token => {
 });
 const isValidHostToken = hostSessions.valid;
 const allowLogin = budget(5, 60000);
+// A whole class can share one school gateway. Keep both a visitor budget
+// and an aggregate ceiling, with the separate passcode limit still per IP.
 const allowWrite = budget(90, 60000);
+const allowNetwork = budget(1800, 60000);
 
 function getHostTokenFromReq(req) {
   const auth = req.headers.authorization || '';
@@ -90,7 +94,7 @@ app.use('/api', visitor, store.withVisitor, (req, res, next) => {
       (origin && origin !== 'https://' + req.headers.host && origin !== 'http://' + req.headers.host)) {
     return res.status(403).json({ error: 'Same-origin requests only.' });
   }
-  if (!allowWrite(req.ip)) return res.status(429).json({ error: 'Please slow down.' });
+  if (!allowWrite(req.actor) || !allowNetwork(req.ip)) return res.status(429).json({ error: 'Please slow down.' });
   const json = res.json.bind(res);
   res.json = result => {
     if (result?.state) io.emit('state:revision', result.state.revision);
@@ -114,6 +118,7 @@ for (const weight of [400,700]) {
 app.get('/vendor/pixel-LICENSE', (req,res) => res.sendFile(path.join(fontDir, 'LICENSE')));
 const threeDir = path.dirname(require.resolve('three'));
 app.get('/vendor/three-r160.min.js', (req, res) => res.sendFile(path.join(threeDir, 'three.min.js')));
+app.get('/vendor/qrcode.js', (req, res) => res.sendFile(require.resolve('qrcode-generator')));
 app.get('/vendor/three-LICENSE', (req, res) => res.sendFile(path.join(threeDir, '..', 'LICENSE')));
 app.get(['/', '/index.html'], visitor);
 app.use(express.static(PUBLIC_DIR));
@@ -126,19 +131,40 @@ app.get('/health', (_req, res) => {
 // ---------------------------------------------------------------------------
 // Phase 3 & 4 REST API: Tasks, Coffee Badges, Tiers, Desk & Shop
 // ---------------------------------------------------------------------------
-function studyRequest(req,res) {
+function refreshStudy(key, revision) {
+  if (revision) io.emit('state:revision', revision);
+  (key ? io.to('visitor:' + key) : io).emit('study:refresh');
+}
+
+const sessionStarts = [];
+function flushSessionStarts() {
+  const requests = sessionStarts.splice(0);
+  let results;
+  try {
+    results = store.startSessions(requests, refreshStudy);
+  } catch (error) {
+    for (const { next } of requests) next(error);
+    return;
+  }
+  requests.forEach(({ res }, i) => {
+    const result = results[i];
+    res.status(result.error ? 409 : 200).json(result);
+  });
+}
+
+function studyRequest(req, res, next) {
   const input = req.method === 'POST' ? { ...req.body } : null;
   if (input?.action === 'save') {
     input.name = sanitizeName(input.name);
     input.avatar = sanitizeAvatar(input.avatar);
   }
+  if (input?.action === 'save' || input?.action === 'start') {
+    sessionStarts.push({ actor: req.actor, input, res, next });
+    if (sessionStarts.length === 1) setTimeout(flushSessionStarts, 25);
+    return;
+  }
   try {
-    // Only invalidate caches. No private timer, wallet or mailbox goes on the wire.
-    const result = store.studyAction(req.actor, input, (key, revision) => {
-      if (revision) io.emit('state:revision', revision);
-      (key ? io.to('visitor:' + key) : io).emit('study:refresh');
-    });
-    res.json(result);
+    res.json(store.studyAction(req.actor, input, refreshStudy));
   } catch (error) {
     if (!error.studyError) throw error;
     res.status(409).json({error:error.message});
@@ -385,8 +411,14 @@ function sanitizeAvatar(raw) {
 
 const rooftop = require('./roof')(io, players);
 const cabin = require('./cabin')(io, players, publicPlayer);
+const broadcastMove = require('./presence')(io, players);
+const raisedHands = new Set();
+function sendHands() {
+  for (const id of hostSockets.keys()) io.to(id).emit('class:hands', [...raisedHands]);
+}
 const departures = new Map();
 io.on('connection', (socket) => {
+  socket.join(socket.handshake.auth?.movement === 'frames' ? 'frames' : 'individual');
   rooftop(socket);
   cabin.attach(socket);
   const actor = actorFromCookie(socket.request);
@@ -446,6 +478,7 @@ io.on('connection', (socket) => {
       io.emit('player:updated', publicPlayer(player));
     }
     socket.emit('host:activity:snapshot', recentActivity);
+    socket.emit('class:hands', [...raisedHands]);
     socket.emit('players:snapshot', Array.from(players.values(), publicPlayer));
     if (typeof cb === 'function') cb({ ok: true });
   });
@@ -483,6 +516,7 @@ io.on('connection', (socket) => {
     socket.emit('players:snapshot', Array.from(players.values(), publicPlayer));
     if (verifiedHost) {
       socket.emit('host:activity:snapshot', recentActivity);
+      socket.emit('class:hands', [...raisedHands]);
     }
     // Notify existing players of the new friend (never leak typing drafts)
     socket.broadcast.emit('player:joined', publicPlayer(player));
@@ -510,7 +544,7 @@ io.on('connection', (socket) => {
     if (!validMove(existing, payload)) {
       if (existing.isMoving) {
         existing.isMoving = false;
-        socket.broadcast.emit('player:moved', publicPlayer(existing));
+        broadcastMove(socket, existing);
       }
       socket.emit('player:position', publicPlayer(existing), payload.isSitting ? 'seat' : 'blocked');
       return;
@@ -525,16 +559,39 @@ io.on('connection', (socket) => {
       ? payload.activeDeskName
       : null;
 
-    socket.broadcast.emit('player:moved', {
-      id: socket.id,
-      x: existing.x,
-      y: existing.y,
-      facing: existing.facing,
-      isMoving: existing.isMoving,
-      isSitting: existing.isSitting,
-      sitMode: existing.sitMode,
-      activeDeskName: existing.activeDeskName
-    });
+    broadcastMove(socket, existing);
+  });
+
+  socket.on('class:help', (raised, reply) => {
+    const player = players.get(socket.id);
+    if (!player || typeof raised !== 'boolean') return;
+    if (raised && !hostSockets.size) {
+      if (typeof reply === 'function') reply({ error: 'Gauri is offline. Try again when she joins.' });
+      return;
+    }
+    if (raised) raisedHands.add(socket.id);
+    else raisedHands.delete(socket.id);
+    sendHands();
+    if (typeof reply === 'function') reply({ raised });
+  });
+
+  socket.on('class:resolve', id => {
+    if (!isValidHostToken(hostSockets.get(socket.id)) || !raisedHands.delete(id)) return;
+    io.to(id).emit('class:resolved');
+    sendHands();
+  });
+
+  const order = budget(1, 2500);
+  socket.on('cafe:order', (index, reply) => {
+    const player = players.get(socket.id);
+    if (!player || !Number.isInteger(index) || !cafeDrinks[index]) return;
+    if (!order('drink')) {
+      if (typeof reply === 'function') reply(false);
+      return;
+    }
+    io.emit('cafe:served', { id: socket.id, index });
+    logActivity(player.name + ' ordered ' + cafeDrinks[index].name);
+    if (typeof reply === 'function') reply(true);
   });
 
   // Only a short-lived boolean leaves this handler.
@@ -587,6 +644,7 @@ io.on('connection', (socket) => {
     console.log(`[Socket.IO] Client disconnected: ${socket.id} (${reason})`);
     clearTimeout(typingTimer);
     hostSockets.delete(socket.id);
+    if (raisedHands.delete(socket.id)) sendHands();
     const leaving = players.get(socket.id);
     if (players.delete(socket.id)) {
       io.emit('player:left', { id: socket.id });

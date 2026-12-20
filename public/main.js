@@ -168,8 +168,8 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
       // ignore storage errors
     }
     return {
-      name: 'Gauri',
-      avatar: { preset: 'gauri' }
+      name: window.soloRequest ? 'Gauri' : '',
+      avatar: window.soloRequest ? { preset: 'gauri' } : window.AvatarBuilder.randomConfig()
     };
   }
 
@@ -223,6 +223,7 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
     selfOpt.value = 'self';
     selfOpt.textContent = `My Avatar (${currentProfile.name})`;
     avatarTarget.appendChild(selfOpt);
+    if (!entered && !window.soloRequest) return;
 
     const newBuddyOpt = document.createElement('option');
     newBuddyOpt.value = 'new-buddy';
@@ -338,7 +339,7 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
   optPreset.addEventListener('change', () => {
     const p = optPreset.value;
     const defaultNames = { gauri: 'Gauri', avatar3: 'Divya', avatar2: 'Yuri', avatar4: 'Michael', avatar5: 'JJ' };
-    if (defaultNames[p] && (!avatarNameInput.value.trim() || ['Gauri', 'Divya', 'Yuri', 'Michael', 'JJ', 'Friend'].includes(avatarNameInput.value.trim()))) {
+    if ((entered || window.soloRequest) && defaultNames[p] && (!avatarNameInput.value.trim() || ['Gauri', 'Divya', 'Yuri', 'Michael', 'JJ', 'Friend'].includes(avatarNameInput.value.trim()))) {
       avatarNameInput.value = defaultNames[p];
     }
     updateDraftFromSelects();
@@ -350,9 +351,7 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
 
   btnAvatarRandom.addEventListener('click', () => {
     draftProfile.avatar = window.AvatarBuilder.randomConfig();
-    if (!avatarNameInput.value.trim() || avatarNameInput.value.trim() === 'Gauri') {
-      draftProfile.name = 'Friend';
-    }
+    draftProfile.name = avatarNameInput.value.trim();
     syncAvatarModalFields();
   });
 
@@ -386,7 +385,20 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
   }
 
   btnAvatarOpen.addEventListener('click', () => setAvatarModalOpen(true, 'self'));
-  btnAvatarClose.addEventListener('click', () => setAvatarModalOpen(false));
+  btnAvatarClose.addEventListener('click', () => {
+    if (!entered && !window.soloRequest) {
+      if (avatarTarget.value === 'self' && avatarNameInput.value.trim()) {
+        applyAndBroadcastProfile();
+        return;
+      }
+      currentProfile.name ||= 'Student';
+      entered = true;
+      window.CAFE_SCENE?.applyLocalProfile(currentProfile);
+      chatHeaderLabel.textContent = 'Cafe Chat (' + currentProfile.name + ')';
+      joinCafe();
+    }
+    setAvatarModalOpen(false);
+  });
 
   // Pause keyboard capture whenever typing or customizing avatar
   const textInputs = [
@@ -398,7 +410,7 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
   ];
   window.CAFE_UI = {
     toast: showToast,
-    isTyping: () => document.getElementById('cabin').open || document.getElementById('study-book').open || !avatarModal.classList.contains('hidden') ||
+    isTyping: () => Boolean(document.querySelector('dialog[open]')) || !avatarModal.classList.contains('hidden') ||
       !hostLoginModal.classList.contains('hidden') || document.activeElement.matches('input,textarea,select'),
     onCounterInteract: () => claimWelcomeCoffee(true),
     onHoverZone: (info) => {
@@ -427,9 +439,10 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
 
   // Private Owner / Host Authentication (ONLY Gauri with HOST_KEY can unlock!)
   const urlParams = new URLSearchParams(window.location.search);
-  const wantsHost = urlParams.get('host') === 'true';
+  const wantsHost = !window.soloRequest && urlParams.get('host') === 'true';
   localStorage.removeItem('2am_host_token');
-  let hostToken = sessionStorage.getItem('2am_host_token') || '';
+  let hostToken = wantsHost ? sessionStorage.getItem('2am_host_token') || '' : '';
+  let entered = false;
   let isHostMode = false;
   let hostActivityCache = [];
   const typingBySocket = new Map();
@@ -437,6 +450,7 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
   function setHostLoginOpen(open) {
     if (!hostLoginModal) return;
     hostLoginModal.classList.toggle('hidden', !open);
+    scene.hostLoginOpen = open;
     hostLoginError.classList.add('hidden');
     if (open) {
       hostPasscodeInput.value = '';
@@ -476,6 +490,11 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
 
   function applyVerifiedHostUI() {
     isHostMode = true;
+    entered = true;
+    history.replaceState(null, '', '/?host=true');
+    document.getElementById('class-login').hidden = true;
+    document.getElementById('class-help').hidden = true;
+    document.getElementById('class-shortcut').hidden = false;
     btnHostToggle.classList.remove('hidden');
     btnHostToggle.classList.add('active');
     currentProfile = {
@@ -495,18 +514,8 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
       });
       else joinCafe();
     }
-    cafeRequest('/api/host/overview', {
-      headers: { Authorization: `Bearer ${hostToken}` }
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!data) return;
-        onlinePlayersCache = Array.isArray(data.players) ? data.players : [];
-        hostActivityCache = Array.isArray(data.activity) ? data.activity : [];
-        renderHostStudents();
-        renderHostActivity();
-      })
-      .catch(() => {});
+    // The authenticated socket supplies the roster and activity atomically.
+    classroom.open();
   }
 
   async function tryVerifySavedHostToken() {
@@ -564,7 +573,18 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
     }
   });
 
-  btnHostLoginClose.addEventListener('click', () => setHostLoginOpen(false));
+  btnHostLoginClose.addEventListener('click', () => {
+    setHostLoginOpen(false);
+    hostPasscodeInput.value = '';
+    if (!entered) {
+      history.replaceState(null, '', '/');
+      setAvatarModalOpen(true);
+    }
+  });
+  document.getElementById('class-login').onclick = () => {
+    closeMenus();
+    setHostLoginOpen(true);
+  };
 
   // Secret keyboard shortcut (Ctrl+Shift+H) for Gauri to open Owner login anytime
   window.addEventListener('keydown', (e) => {
@@ -607,10 +627,10 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
     avatarNameInput.focus();
   };
   document.getElementById('welcome-focus').onclick = async () => {
-    await applyAndBroadcastProfile();
+    if (!await applyAndBroadcastProfile()) return;
     journal.open('Focus');
   };
-  tryVerifySavedHostToken();
+
 
   function showToast(message) {
     tierToast.textContent = message;
@@ -1439,7 +1459,7 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
   }
 
   function renderHostStudents() {
-    if (!hostStudentsList) return;
+    if (!isHostMode || hostPanel.classList.contains('collapsed') || scene.presentingClass) return;
     hostStudentsList.innerHTML = '';
     if (!onlinePlayersCache.length) {
       hostStudentsList.innerHTML = '<li class="empty-tasks">No other students connected yet. Share your link!</li>';
@@ -1461,7 +1481,7 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
   }
 
   function renderHostActivity() {
-    if (!hostActivityList) return;
+    if (!isHostMode || hostPanel.classList.contains('collapsed') || scene.presentingClass) return;
     hostActivityList.innerHTML = '';
     if (!hostActivityCache.length) {
       hostActivityList.innerHTML = '<li class="empty-tasks">Activity will appear here live.</li>';
@@ -1684,7 +1704,7 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
   let hasConnected = false;
 
   function joinCafe() {
-    if (!socketConnected || !window.CAFE_SCENE || hasJoined) return;
+    if (!entered || !socketConnected || !window.CAFE_SCENE || hasJoined) return;
     hasJoined = true;
     socket.emit('player:join', { ...currentProfile, hostToken: isHostMode ? hostToken : '' });
   }
@@ -1713,6 +1733,12 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
 
   async function applyAndBroadcastProfile() {
     const targetVal = avatarTarget.value || 'self';
+    if (!entered && !window.soloRequest && targetVal === 'self' && !avatarNameInput.value.trim()) {
+      avatarNameInput.setCustomValidity('Enter your name or nickname so your classmates can find you.');
+      avatarNameInput.reportValidity();
+      avatarNameInput.setCustomValidity('');
+      return false;
+    }
     const cleanName = avatarNameInput.value.trim().slice(0, 18) || 'Student';
     const cleanAvatar = JSON.parse(JSON.stringify(draftProfile.avatar));
 
@@ -1754,6 +1780,7 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
       return;
     }
 
+    entered = true;
     currentProfile = {
       name: cleanName,
       avatar: cleanAvatar
@@ -1781,6 +1808,7 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
     }
 
     setAvatarModalOpen(false);
+    return true;
   }
 
   btnBuddyDelete.addEventListener('click', async () => {
@@ -1832,7 +1860,7 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
     serverPill.classList.remove('offline');
     for (const id of ['online-pill', 'btn-chat-toggle']) document.getElementById(id).style.display = 'none';
   } else if (typeof io === 'function') {
-    socket = io();
+    socket = io({ auth: { movement: 'frames' } });
 
     socket.on('connect', () => {
       invite.textContent = 'Invite friends';
@@ -1865,6 +1893,9 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
     socket.on('disconnect', () => {
       for (const id of typingBySocket.keys()) window.CAFE_SCENE?.setRemoteTyping({ id, active: false });
       typingBySocket.clear();
+      onlineCount.textContent = '–';
+      onlinePlayersCache = [];
+      refreshRoster();
       invite.hidden = true;
       socketConnected = false;
       hasJoined = false;
@@ -1877,7 +1908,19 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
       onlineCount.textContent = String(count);
     });
 
+    let rosterTimer;
+    function refreshRoster() {
+      if (!isHostMode) return;
+      classroom.refresh();
+      if (rosterTimer) return;
+      rosterTimer = setTimeout(() => {
+        rosterTimer = null;
+        renderHostStudents();
+      }, 200);
+    }
     socket.on('players:snapshot', (list) => {
+      onlineCount.textContent = String(list.length);
+      refreshRoster();
       onlinePlayersCache = Array.isArray(list) ? list : [];
       if (window.CAFE_SCENE) {
         window.CAFE_SCENE.syncPlayersSnapshot(list, mySocketId);
@@ -1887,7 +1930,8 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
     });
 
     socket.on('player:joined', (player) => {
-      if (!player || player.id === mySocketId) return;
+      if (!hasJoined || !player || player.id === mySocketId) return;
+      refreshRoster();
       onlinePlayersCache = [...onlinePlayersCache.filter((p) => p.id !== player.id), player];
       if (window.CAFE_SCENE) {
         window.CAFE_SCENE.addOrUpdateRemotePlayer(player);
@@ -1896,28 +1940,42 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
     });
 
     socket.on('player:updated', (player) => {
-      if (!player) return;
+      if (!hasJoined || !player) return;
+      const index = onlinePlayersCache.findIndex(p => p.id === player.id);
+      if (index >= 0) onlinePlayersCache[index] = player;
+      else onlinePlayersCache.push(player);
+      refreshRoster();
       if (player.id === mySocketId) {
-        currentProfile = { name: player.name, avatar: player.avatar };
+        currentProfile = { name: player.name, avatar: player.avatar, isHost: player.isHost };
         window.CAFE_PROFILE = currentProfile;
         chatHeaderLabel.textContent = `Cafe Chat (${currentProfile.name})`;
         if (window.CAFE_SCENE) window.CAFE_SCENE.applyLocalProfile(currentProfile);
         return;
       }
-      onlinePlayersCache = [...onlinePlayersCache.filter((p) => p.id !== player.id), player];
       if (window.CAFE_SCENE) {
         window.CAFE_SCENE.addOrUpdateRemotePlayer(player);
       }
     });
 
-    socket.on('player:moved', (data) => {
-      if (!data || data.id === mySocketId) return;
-      if (window.CAFE_SCENE) {
-        window.CAFE_SCENE.moveRemotePlayer(data);
+    function receiveMove(data) {
+      if (!hasJoined || !data || data.id === mySocketId) return;
+      window.CAFE_SCENE?.moveRemotePlayer(data);
+      if (!isHostMode) return;
+      const person = onlinePlayersCache.find(p => p.id === data.id);
+      if (!person) return;
+      const changed = person.isMoving !== data.isMoving || person.activeDeskName !== data.activeDeskName;
+      Object.assign(person, data);
+      if (changed && !scene.presentingClass) refreshRoster();
+    }
+    socket.on('player:moved', receiveMove);
+    socket.on('players:moved', frame => {
+      for (const [id, x, y, facing, isMoving, isSitting, sitMode, activeDeskName] of frame) {
+        receiveMove({ id, x, y, facing, isMoving, isSitting, sitMode, activeDeskName });
       }
     });
 
     socket.on('player:left', ({ id }) => {
+      refreshRoster();
       typingBySocket.delete(id);
       onlinePlayersCache = onlinePlayersCache.filter((p) => p.id !== id);
       if (window.CAFE_SCENE) {
@@ -1979,7 +2037,7 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
     socket.on('player:typing', (data) => {
       if (!data || !data.id) return;
       typingBySocket.set(data.id, data.active === true);
-      renderHostStudents();
+      refreshRoster();
       if (data.id !== mySocketId && window.CAFE_SCENE?.setRemoteTyping) {
         window.CAFE_SCENE.setRemoteTyping(data);
       }
@@ -2147,6 +2205,15 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
   window.CAFE_UI.seated = sitting => { stand.hidden = !sitting; };
   stand.addEventListener('click', () => window.CAFE_SCENE?.standUpIfSitting());
   const scene = window.Cafe3D.mount(gameContainer, worldLabels);
+  const ambience = document.getElementById('ambience');
+  ambience.onclick = () => {
+    const enabled = window.LofiAudio.setAmbience(ambience.getAttribute('aria-pressed') !== 'true');
+    ambience.setAttribute('aria-pressed', String(enabled));
+  };
+  document.getElementById('pond-toss').onclick = () => {
+    showTools(false);
+    scene.tossPebble();
+  };
   const cycle = document.getElementById('cycle');
   let liveSky = localStorage.getItem('cafe-cycle') === 'on';
   function syncSky() {
@@ -2202,7 +2269,10 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
     scene.muted = !scene.muted;
     mute.setAttribute('aria-pressed', String(scene.muted));
     musicSelect.disabled = scene.muted;
+    ambience.disabled = scene.muted;
     if (scene.muted) {
+      window.LofiAudio.setAmbience(false);
+      ambience.setAttribute('aria-pressed', 'false');
       musicSelect.value = 'off';
       musicSelect.dispatchEvent(new Event('change'));
       scene._audioCtx?.suspend();
@@ -2215,6 +2285,12 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
       close(false);
     }
   }
+  const classroom = mountClassroom({
+    socket, scene, closeMenus, toast: showToast, isHost: () => isHostMode,
+    getPlayers: () => onlinePlayersCache, showHost: () => setHostOpen(true)
+  });
+  mountCounter({ socket, scene, closeMenus, toast: showToast });
+  tryVerifySavedHostToken();
   window.CAFE_UI.openCabin = mountCabin({scene,socket,closeMenus,toast:showToast});
   const journal=mountStudy({
     scene,socket,toast:showToast,reload:fetchState,claim:claimWelcomeCoffee,closeMenus,

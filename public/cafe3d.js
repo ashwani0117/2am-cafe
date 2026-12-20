@@ -1211,7 +1211,7 @@ window.Cafe3D = (function () {
       const sx = isOwner ? this.spawnPos.x : 11.5;
       const sz = isOwner ? this.spawnPos.z : 8.5;
       this.localPlayer.position.set(sx, 0, sz);
-      this.localPlayer.userData.labelEl = this.createWorldLabel(profile.name || 'Gauri', 'self');
+      this.localPlayer.userData.labelEl = this.createWorldLabel(profile.name || 'Student', 'self');
       this.scene.add(this.localPlayer);
 
       this.showGauri = !isOwner;
@@ -1328,33 +1328,16 @@ window.Cafe3D = (function () {
       const wx = Number.isFinite(p.x) ? p.x / TILE : 11.5;
       const wz = Number.isFinite(p.y) ? p.y / TILE : 8.5;
 
-      if (existing) {
-        const pos = existing.mesh.position.clone();
-        releaseCafeMesh(existing.mesh);
-        const idx = this.clickables.indexOf(existing.hit);
-        if (idx !== -1) this.clickables.splice(idx, 1);
-
-        existing.mesh = window.VoxelAvatar3D.createAvatarMesh(p.avatar);
-        existing.mesh.position.copy(pos);
-        existing.name = p.name || 'Friend';
-        existing.labelEl.textContent = existing.name;
-        existing.hit = new THREE.Mesh(
-          new THREE.BoxGeometry(0.85, 1.8, 0.85),
-          new THREE.MeshBasicMaterial({ visible: false })
-        );
-        existing.hit.position.y = 0.9;
-        existing.hit.userData = {
-          kind: 'remote',
-          id: p.id,
-          name: existing.name,
-          label: `${existing.name} (Click or K to joke-kick 💥)`
-        };
-        existing.mesh.add(existing.hit);
-        this.clickables.push(existing.hit);
-        this.scene.add(existing.mesh);
-        this.cabinLayer(existing.mesh,p.activeDeskName);
+      // Reconnect snapshots can include a chair change while the tab was offline.
+      if (existing && existing.look === JSON.stringify(p.avatar)) {
+        existing.name = p.name;
+        existing.labelEl.textContent = p.name;
+        existing.hit.userData.name = p.name;
+        existing.hit.userData.label = p.name + ' (Click or K to joke-kick 💥)';
+        this.moveRemotePlayer({ ...p, warp: existing.activeDeskName !== p.activeDeskName });
         return;
       }
+      if (existing) this.removeRemotePlayer(p.id);
 
       const mesh = window.VoxelAvatar3D.createAvatarMesh(p.avatar);
       mesh.position.set(wx, 0, wz);
@@ -1377,6 +1360,8 @@ window.Cafe3D = (function () {
 
       this.cabinLayer(mesh,p.activeDeskName);
       this.remotePlayers.set(p.id, {
+        avatar: p.avatar,
+        look: JSON.stringify(p.avatar),
         activeDeskName: p.activeDeskName,
         id: p.id,
         name: p.name || 'Friend',
@@ -1743,6 +1728,42 @@ window.Cafe3D = (function () {
       }
       this.targetRing.position.set(wx, 0.05, wz);
       this.targetRing.visible = true;
+    }
+
+    tossPebble() {
+      if (!this.pondRect || !this.localPlayer || this.pebble) return;
+      const { x, z, w, h } = this.pondRect;
+      const end = new THREE.Vector3(x + w * 0.5, 0, z + h * 0.56);
+      if (this.reducedMotion) {
+        this.spawnWaterRipple(end.x, end.z);
+        this.showSpeechBubble('Splash! 💦');
+        return;
+      }
+      const start = this.localPlayer.position.clone();
+      start.y = 1.1;
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2),
+        new THREE.MeshBasicMaterial({ color: 0xffcc85 }));
+      mesh.position.copy(start);
+      this.scene.add(mesh);
+      this.pebble = { mesh, start, end, age: 0 };
+    }
+
+    updatePebble(dt) {
+      const stone = this.pebble;
+      stone.age += dt;
+      const t = Math.min(1, stone.age / 1.3);
+      stone.mesh.position.lerpVectors(stone.start, stone.end, t);
+      stone.mesh.position.y += 13 * t * (1 - t);
+      stone.mesh.rotation.x += dt * 8;
+      if (t === 1 && stone.mesh.visible) {
+        stone.mesh.visible = false;
+        this.spawnWaterRipple(stone.end.x, stone.end.z);
+        this.showFloatingNote(stone.end.x, 0.6, stone.end.z, 'Splash! 💦');
+      }
+      if (stone.age >= 2.25) {
+        releaseCafeMesh(stone.mesh);
+        this.pebble = null;
+      }
     }
 
     spawnWaterRipple(wx, wz) {
@@ -2180,7 +2201,9 @@ window.Cafe3D = (function () {
       const frameTime = Math.min(.25, this.clock.getDelta());
       const dt = Math.min(.05, frameTime);
       const elapsed = this.clock.elapsedTime;
+      if (this.presentingClass || this.hostLoginOpen) return;
       if (this.sideRoom) return this.sideRoom.render(dt,elapsed);
+      if (this.pebble) this.updatePebble(dt);
       this.atmosphere?.update(dt, this.raining && !this.reducedMotion);
       const animate = (mesh, state) => window.VoxelAvatar3D.animateAvatar(
         mesh, state, this.reducedMotion ? 0 : elapsed, dt, this.reducedMotion);
@@ -2339,6 +2362,25 @@ window.Cafe3D = (function () {
         r.mesh.position.x = THREE.MathUtils.lerp(r.mesh.position.x, r.targetX, 1 - Math.exp(-16 * dt));
         r.mesh.position.z = THREE.MathUtils.lerp(r.mesh.position.z, r.targetZ, 1 - Math.exp(-16 * dt));
 
+        // Keep full animation close up. A distant standing classmate needs one draw call.
+        if (this.remotePlayers.size >= 12 || r.distant) {
+          const distance = r.mesh.position.distanceToSquared(this.localPlayer.position);
+          const far = this.remotePlayers.size >= 12 && !r.isSitting &&
+            (this.overviewMode || distance > (r.distant?.visible ? 25 : 36));
+          if (far && !r.distant) {
+            r.distant = window.VoxelAvatar3D.createDistantAvatar(r.avatar);
+            r.mesh.add(r.distant);
+          }
+          if (r.distant) {
+            r.distant.visible = far;
+            r.mesh.userData.rig.bodyRoot.visible = !far;
+            r.labelEl.hidden = far;
+          }
+          if (far) {
+            if (dist > 0.04) r.mesh.rotation.y = Math.atan2(dx, dz);
+            return;
+          }
+        }
         if (r.isSitting) {
           r.mesh.rotation.y = r.facing === 'down' ? 0 : Math.PI;
           animate(r.mesh, r.sitMode === 'sofa' ? 'sit-sofa' : 'sit-desk');
@@ -2357,6 +2399,8 @@ window.Cafe3D = (function () {
         this.camPitch += (0.58-this.camPitch)*ease;
         this.camDist += (Math.max(6.85,6.5/this.camera.aspect)-this.camDist)*ease;
         this.camYaw += Math.atan2(Math.sin(-this.camYaw),Math.cos(this.camYaw))*ease;
+      } else if (this.pebble) {
+        this.camTarget.lerp(this.pebble.mesh.position, 1 - Math.exp(-10 * frameTime));
       } else if (this.camTarget && this.localPlayer) {
         const ease = this.reducedMotion ? 1 : 1 - Math.exp(-9 * frameTime);
         const pos = this.localPlayer.position;
@@ -2412,6 +2456,7 @@ window.Cafe3D = (function () {
       });
 
       this.remotePlayers.forEach((r) => {
+        if (r.labelEl.hidden) return;
         const p = r.mesh.position;
         this.placeDomEl(r.labelEl, new THREE.Vector3(p.x, 1.98, p.z));
       });

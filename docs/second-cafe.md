@@ -4,7 +4,14 @@ Create a **new** Blueprint in Render with repository `ashwani0117/2am-cafe`, bra
 
 The branch runs one Node process with its own Socket.IO players, generated host secret and ignored server/second-data directory. It never reads the original café store. Render Free can sleep and lose files across restarts or deployments. Use this server for temporary sessions. Do not copy production data here.
 
-Check /health for HTTP 200 and join from two browsers. Both should show Café 2 · Live. Use Menu → Invite friends to share the assigned URL. The primary Vercel destination stays unchanged.
+Check /health for HTTP 200 and join from two browsers. Both should show Café 2 · Live. Use Tools → Invite friends to share the assigned URL. The primary Vercel destination stays unchanged.
+
+## Projecting Gauri’s class
+
+1. On the laptop, open the live café URL with `/?host=true` after the domain, or choose **Tools → Host sign in** in the café. Sign in privately with this service’s `HOST_KEY`. The host session lasts up to eight hours in that tab.
+2. Mirror the laptop to the smart board and select **Full screen**. **Copy student link** and the QR code both share the public homepage of the same server. Students enter a name and choose either entry action.
+3. The board shows connected student avatars. Each browser tab counts as a connection. **Back to café** opens Gauri’s controls, including help requests, messages and rankings. Return through **Tools → Smart board**. Sign out after class.
+4. Use **Menu** for drinks and **Tools** for Call Help, Pond Toss, Ambience and other controls. The class display includes everyone in the café. The meeting cabin has four seats.
 
 ## Moving and sitting
 
@@ -12,7 +19,7 @@ Guests spawn on separate tiles. Drag the joystick or use WASD to move, tap a des
 
 ## West wing meeting cabin
 
-Open **Menu → Meeting cabin** or tap the wooden booth along the west aisle. The four chairs and participant count are shared across the server. Looking inside opens a preview. Select **Join muted** to connect. On leaving, your character returns to the previous spot or the nearest clear tile. A disconnected guest must explicitly rejoin.
+Open **Tools → Meeting cabin** or tap the wooden booth along the west aisle. The four chairs and participant count are shared across the server. Looking inside opens a preview. Select **Join muted** to connect. On leaving, your character returns to the previous spot or the nearest clear tile. A disconnected guest must explicitly rejoin.
 
 * Use HTTPS or localhost. **Turn mic on** requests audio only. Muting releases the microphone. **Share screen** opens the browser picker and sends the selected display without system audio or a camera. One presenter at a time. Desktop Chrome or Edge is recommended for presenting. Phones can listen and watch. **Expand** enlarges the presentation. Escape shrinks it or leaves the room.
 * This room is public. Any guest can take an available seat. Keep sensitive content out of view. The app does not record calls. Other attendees could record independently.

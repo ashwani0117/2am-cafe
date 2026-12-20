@@ -31,6 +31,31 @@ function leaveTable(actor, notify) {
   notify();
 }
 
+// Profile saves and solo timer starts touch only their own profile and
+// validate before mutation. Commit a simultaneous class start in one write.
+function startSessions(requests, notify) {
+  const data = readStore();
+  const now = Date.now();
+  const settled = study.settle(data, now);
+  const changed = new Set();
+  const errors = requests.map(({ actor, input }) => {
+    if (input.action !== 'save' && input.action !== 'start') throw new Error('Unexpected study action');
+    try {
+      study.act(data, actor, input, now);
+      changed.add(actor);
+    } catch (error) {
+      if (!error.studyError) throw error;
+      return error.message;
+    }
+  });
+  if (settled || changed.size) writeStore(data);
+  if (settled) notify(null, data.revision);
+  else if (data.table?.members.some(actor => changed.has(actor))) notify();
+  else for (const actor of changed) notify(actor);
+  return requests.map(({ actor }, i) =>
+    errors[i] ? { error: errors[i] } : study.view(data, actor, now));
+}
+
 function studyAction(actor, input, notify) {
   const data = readStore();
   const now = Date.now();
@@ -804,7 +829,7 @@ function updateBigScreen({ mode, leaderboardTab, message }) {
 }
 
 module.exports = {
-  studyAction, leaveTable, withVisitor,
+  studyAction, startSessions, leaveTable, withVisitor,
   canEdit,
   getState,
   addTask,

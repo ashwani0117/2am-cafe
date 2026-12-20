@@ -55,6 +55,7 @@ window.LofiAudio = (function () {
   let ctx = null;
   let masterGain = null;
   let rainSource = null;
+  let ambience = false;
   let loopTimer = null;
   let currentTrack = 'off';
   let stepIdx = 0;
@@ -103,11 +104,11 @@ window.LofiAudio = (function () {
     lp.frequency.value = 720;
 
     const rainGain = ctx.createGain();
-    rainGain.gain.value = 0.045;
+    rainGain.gain.value = 0.012;
 
     src.connect(lp);
     lp.connect(rainGain);
-    rainGain.connect(masterGain);
+    rainGain.connect(ctx.destination);
     src.start();
     rainSource = src;
   }
@@ -183,7 +184,7 @@ window.LofiAudio = (function () {
       clearInterval(loopTimer);
       loopTimer = null;
     }
-    stopRain();
+    if (!ambience) stopRain();
     return 'off';
   }
 
@@ -201,7 +202,7 @@ window.LofiAudio = (function () {
     currentTrack = trackId;
     stepIdx = 0;
 
-    if (TRACKS[trackId].rain) startRain();
+    if (ambience || TRACKS[trackId].rain) startRain();
     else stopRain();
 
     tick();
@@ -215,6 +216,12 @@ window.LofiAudio = (function () {
 
   return {
     TRACKS,
+    setAmbience(enabled) {
+      ambience = enabled && Boolean(ensureContext());
+      if (ambience) startRain();
+      else if (!TRACKS[currentTrack].rain) stopRain();
+      return ambience;
+    },
     playTrack,
     stop,
     toggle,

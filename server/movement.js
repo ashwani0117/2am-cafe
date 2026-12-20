@@ -22,16 +22,28 @@ function open(x, y) {
   );
 }
 
-function occupied(players, player, x, y, fromX = x, fromY = y) {
+function occupied(players, player, x, y, fromX = x, fromY = y, diameter = 16) {
   for (const other of players.values()) {
-    if (other !== player && layout.blocked(fromX, fromY, x, y, other.x, other.y, 16)) return true;
+    if (other !== player && layout.blocked(fromX, fromY, x, y, other.x, other.y, diameter)) return true;
   }
   return false;
 }
 
-// Try the requested spot first, then the nearest free tile in expanding rings.
+// Disperse arrivals over the central floor. Returns from the cabin still
+// prefer the nearest free tile to the original spot.
 function spawn(players, player, x, y) {
   if (open(x, y) && !occupied(players, player, x, y)) return { x, y };
+  // Space out new arrivals so the first row can still walk out when a class joins.
+  if (!player || !players.has(player.id)) {
+    for (let row = 0; row < 10; row++) {
+      const py = 16 * (4 + 2 * row) + 8;
+      for (let col = 0; col < 13; col++) {
+        const px = 16 * (2 + 2 * col) + 8;
+        if (!open(px, py)) continue;
+        if (!occupied(players, player, px, py, px, py, 30)) return { x: px, y: py };
+      }
+    }
+  }
   for (let radius = 1; radius <= Math.max(map.width, map.height); radius++) {
     for (let dz = -radius; dz <= radius; dz++) {
       for (let dx = -radius; dx <= radius; dx++) {

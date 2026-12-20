@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="cafe.css" />
   <link rel="stylesheet" href="study.css" />
   <link rel="stylesheet" href="cabin.css" />
+  <link rel="stylesheet" href="classroom.css" />
 </head>
 <body>
   <main id="game-container" aria-label="2 A.M. 3D Study Cafe"></main>
@@ -43,8 +44,14 @@
     <span id="online-pill" class="pill" title="Friends currently in the cafe">
       <strong id="online-count">1</strong> online
     </span>
-    <button id="btn-tools" type="button" aria-expanded="false" aria-controls="cafe-tools">☰ Menu</button>
+    <button id="drinks-open" type="button" aria-label="Café menu" aria-haspopup="dialog"><span>☕</span> Menu</button>
+    <button id="btn-tools" type="button" aria-expanded="false" aria-controls="cafe-tools">☰ Tools</button>
     <div id="cafe-tools" hidden>
+      <button id="class-login" type="button">Host sign in</button>
+      <button id="class-shortcut" type="button" hidden>Smart board</button>
+      <button id="class-help" type="button" aria-pressed="false">Call Help 🙋</button>
+      <button id="pond-toss" type="button">Pond Toss 💦</button>
+      <button id="ambience" type="button" aria-pressed="false">Ambience 🌧</button>
       <button id="welcome-again" type="button">How to play</button>
       <button id="cabin-open" type="button" aria-haspopup="dialog">Meeting cabin</button>
       <button id="btn-shop-toggle" type="button" aria-expanded="false" title="Claim your personal desk & buy decorations">
@@ -106,6 +113,39 @@
       <button type="button" id="stand" hidden>Stand</button>
     </div>
   </div>
+
+  <dialog id="drinks" aria-labelledby="drinks-title">
+    <header class="panel-header"><h2 id="drinks-title">2 A.M. Café Menu ☕</h2>
+      <button type="button" aria-label="Close café menu">×</button>
+    </header>
+    <div id="drinks-grid"></div>
+    <p id="drinks-status" role="status">On the house · Keep your study coffees.</p>
+  </dialog>
+
+  <dialog id="class-board" aria-labelledby="class-title">
+    <header>
+      <h1 id="class-title">☕ Gauri’s classroom</h1>
+      <strong id="class-count" role="status">Connecting…</strong>
+      <button type="button" id="class-full">Full screen</button>
+      <button type="button" id="class-close">Back to café</button>
+    </header>
+    <div id="class-content">
+      <section id="class-join">
+        <div id="class-window">
+          <canvas id="class-sky" width="240" height="96" aria-hidden="true"></canvas>
+          <canvas id="class-gauri" aria-hidden="true"></canvas>
+        </div>
+        <h2>Scan to join</h2>
+        <img id="class-qr" alt="QR code for students to enter Gauri’s café" />
+        <span id="class-url"></span>
+        <button type="button" class="copy-class">Copy student link</button>
+      </section>
+      <section id="class-guests" aria-label="Students in the café">
+        <div id="class-arrival" aria-live="polite"></div>
+        <ul id="class-roster"></ul>
+      </section>
+    </div>
+  </dialog>
 
   <dialog id="cabin" aria-labelledby="cabin-title">
     <div class="booth-panel">
@@ -281,11 +321,17 @@
   <!-- Left Owner / Host Dashboard Drawer -->
   <aside id="host-panel" class="collapsed" aria-label="Owner Host Dashboard">
     <header class="panel-header">
-      <span>Owner Host Dashboard 👑</span>
+      <span>Gauri’s controls 👑</span>
       <button id="host-logout" type="button">Sign out</button>
       <button id="btn-host-min" type="button" aria-label="Minimize host panel">_</button>
     </header>
 
+    <div class="host-section">
+      <div class="host-sec-title">Gauri’s classroom</div>
+      <button id="class-present" class="btn-primary" type="button">Open smart board</button>
+      <button class="copy-class btn-secondary" type="button">Copy student link</button>
+      <div id="class-requests"></div>
+    </div>
     <div class="host-section">
       <div class="host-sec-title">Big 3D Screen (Above Gauri)</div>
       <div class="host-screen-modes">
@@ -385,7 +431,7 @@
           <select id="avatar-target" class="avatar-target-select"></select>
 
           <label class="field-label" for="avatar-name">Name</label>
-          <input id="avatar-name" type="text" maxlength="18" placeholder="e.g. Gauri or Aarav" />
+          <input id="avatar-name" type="text" maxlength="18" placeholder="Your name or nickname" />
 
           <div id="buddy-seat-wrap" class="buddy-seat-wrap hidden">
             <label class="field-label" for="buddy-seat">Cafe Seat (Desk or Sofa)</label>
@@ -431,7 +477,7 @@
         <label class="field-label" for="host-passcode-input">Enter Owner Passcode</label>
         <input id="host-passcode-input" type="password" placeholder="Owner passcode..." required />
         <p id="host-login-error" class="host-login-error hidden"></p>
-        <button type="submit" class="btn-primary">Unlock Owner Dashboard</button>
+        <button type="submit" class="btn-primary">Sign in &amp; open smart board</button>
       </form>
     </div>
   </div>
@@ -460,6 +506,9 @@
   <script src="cabin.js"></script>
   <script src="study.js"></script>
   <script src="cafe3d.js"></script>
+  <script src="/vendor/qrcode.js"></script>
+  <script src="cafe-menu.js"></script>
+  <script src="classroom.js"></script>
   <script src="main.js"></script>
 </body>
 </html>

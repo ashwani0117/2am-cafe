@@ -11,7 +11,7 @@ Run `npm ci` and start a disposable development café with `CAFE_DATA_DIR="$(mkt
 * Click a bookshelf for nine topics and related public notes. Click Gauri for contextual dialogue. The counter still serves welcome coffee.
 * **Journal** tracks four milestones. **Room** offers three palettes and displays equipped desk items. **Letters** requires a recipient who opted in and shared their address. Letters can carry one spendable coffee. Sending preserves lifetime earnings. Blocking removes that sender's letters. The inbox holds 50 letters.
 * **Rooftop** seats eight connected players. Chat is scoped to that roof. Each 15-second quiz accepts one answer per eligible socket. Late arrivals watch. Quiz results carry no coffee reward. Room and rooftop are seated views. The café presence stays connected.
-* **Menu → Live sky** opts into a 30-minute café day with weather changing on five-minute boundaries. Manual controls stop the cycle. Reduced motion suppresses visible rain.
+* **Tools → Live sky** opts into a 30-minute café day with weather changing on five-minute boundaries. Manual controls stop the cycle. Reduced motion suppresses visible rain.
 
 ## Implementation and verification
 

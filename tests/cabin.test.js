@@ -35,7 +35,7 @@ test('crowded spawns, swept contact, chair and cushion separation', () => {
   assert.equal(allow(visitor, { x: 214, y: 105, facing: 'left' }), false);
   people.delete('a');
   assert.equal(allow(visitor, { ...sit, x: 207 }), true);
-  assert.equal(allow({ x: 78, y: 324 }, { x: 80, y: 324, facing: 'right' }), false);
+  assert.equal(allow({ x: 110, y: 324 }, { x: 112, y: 324, facing: 'right' }), false);
 });
 
 test(

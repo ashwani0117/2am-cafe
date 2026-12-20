@@ -15,7 +15,7 @@ const collisionGrid = Array.from({ length: map.height }, (_, z) =>
 const window = { VoxelAvatar3D: { animateAvatar() {} } };
 const source = fs.readFileSync(require.resolve('../public/cafe3d.js'), 'utf8');
 vm.runInNewContext(source.replace('return { mount };', 'return { mount, Cafe3DEngine };'),
-  { window, THREE, cafeLayout, cafeRoute, requestAnimationFrame() {} });
+  { window, THREE, cafeLayout, cafeRoute, performance:{now:()=>Date.now()}, requestAnimationFrame() {} });
 
 for (const fps of [30, 60, 120]) {
   for (const [x,z] of [[7.5,5.5], [11.5,8.5]]) {
@@ -108,5 +108,63 @@ test('approach either sofa cushion past a guest without crossing their footprint
     }
     assert.ok(engine.isSitting);
     assert.equal(pos.x,cushion);
+  }
+});
+
+test('cabin leaves the desk, chair approaches and veranda aisle clear', () => {
+  const furniture = layer('Furniture').data;
+  for (let z = 19; z < 23; z++) {
+    for (let x = 7; x < 12; x++) {
+      assert.ok(cafeLayout.inside(x, z));
+      assert.equal(furniture[z * map.width + x], 0);
+      assert.equal(layer('Collisions').data[z * map.width + x], 0);
+    }
+    assert.equal(collisionGrid[z][6], false);
+    assert.equal(collisionGrid[z][12], false);
+  }
+  for (let x = 6; x <= 12; x++) assert.equal(collisionGrid[23][x], false);
+});
+
+test('joystick slides along the cabin and turns into the rail gap without server corrections', t => {
+  const { tracker } = require('../server/movement');
+  let now = 1000;
+  t.mock.method(Date, 'now', () => Math.floor(now));
+  for (const fps of [15, 20, 30, 60, 120]) {
+    for (const dir of [1, -1]) {
+      const x = dir === 1 ? 6.5 : 12.5;
+      const engine = Object.assign(Object.create(window.Cafe3D.Cafe3DEngine.prototype), {
+        collisionGrid, localPlayer:new THREE.Group(), keys:{}, overviewMode:true,
+        koiList:[], lanternLights:[], ripples:[], friendBuddies:[], camYaw:0,
+        remotePlayers:new Map(), lastMoveEmit:0, clock:{getDelta:()=>1/fps},
+        targetRing:new THREE.Group(), updateCameraTransform(){}, renderer:{render(){}},
+        updateProjectedOverlays(){}
+      });
+      const pos = engine.localPlayer.position;
+      pos.set(x, 0, 21);
+      const player = { x:x*16, y:21*16 };
+      const accept = tracker(new Map());
+      let packets = 0;
+      window.CAFE_NET = { emitMove(packet) {
+        assert.ok(accept(player, packet), JSON.stringify({ fps, dir, player, packet }));
+        Object.assign(player, packet);
+        packets++;
+      }};
+      engine.stick = { x:dir, z:1 };
+      for (let i=0; i<fps*2 && pos.z<23.375; i++) {
+        now += 1000/fps;
+        engine.animate();
+        assert.ok(!cafeLayout.inside(pos.x,pos.z));
+      }
+      assert.ok(pos.z >= 23.375 && pos.z < 24);
+      engine.stick = { x:dir, z:-0.25 };
+      for (let i=0; i<fps*2 && (pos.x-9.5)*dir<0; i++) {
+        now += 1000/fps;
+        engine.animate();
+      }
+      assert.ok((pos.x-9.5)*dir >= 0);
+      assert.equal(pos.z,23.375);
+      assert.ok(packets>5);
+      delete window.CAFE_NET;
+    }
   }
 });

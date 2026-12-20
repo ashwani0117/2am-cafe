@@ -1714,6 +1714,9 @@ window.Cafe3D = (function () {
 
     setMoveTarget(wx, wz) {
       const start = this.localPlayer.position;
+      // A tap next to a wall should finish on the reachable side of the margin.
+      wx = cafeLayout.slideX(Math.floor(wx) + 0.5, wx, wz);
+      wz = cafeLayout.slideZ(Math.floor(wz) + 0.5, wz, wx);
       let grid = this.collisionGrid;
       if (this.remotePlayers.size) {
         grid = grid.map(row => row.slice());
@@ -2037,7 +2040,7 @@ window.Cafe3D = (function () {
             const allSeats = [...this.desks, ...this.sofas];
             const near = allSeats.find((s) => Math.hypot(p.x - s.seatX, p.z - s.seatZ) <= 2.4);
             if (near) this.chooseSeat(near,p.x);
-            else if (Math.hypot(p.x-7.5,p.z-21)<3.7) window.CAFE_UI.openCabin();
+            else if (Math.hypot(p.x-cafeLayout.cx,p.z-cafeLayout.cz)<3.7) window.CAFE_UI.openCabin();
           }
         } else if (code === 'KeyK') {
           this.triggerKickOnTarget();
@@ -2279,18 +2282,21 @@ window.Cafe3D = (function () {
 
           const cur = this.localPlayer.position;
           const oldX = cur.x, oldZ = cur.z;
-          if (this.isWalkable(cur.x + stepX, cur.z) && !this.playerBlocks(cur.x+stepX,cur.z,oldX,oldZ)) cur.x += stepX;
-          if (this.isWalkable(cur.x, cur.z + stepZ) && !this.playerBlocks(cur.x,cur.z+stepZ,oldX,oldZ)) cur.z += stepZ;
+          const nextX = cafeLayout.slideX(oldX, oldX + stepX, oldZ);
+          if (this.isWalkable(nextX, oldZ) && !this.playerBlocks(nextX, oldZ, oldX, oldZ)) cur.x = nextX;
+          const nextZ = cafeLayout.slideZ(oldZ, oldZ + stepZ, cur.x);
+          if (this.isWalkable(cur.x, nextZ) && !this.playerBlocks(cur.x, nextZ, oldX, oldZ)) cur.z = nextZ;
 
-          const turn = Math.atan2(stepX, stepZ) - this.localPlayer.rotation.y;
-          this.localPlayer.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) *
-            (this.reducedMotion ? 1 : 1 - Math.exp(-18 * dt));
-          if (Math.abs(stepX) > Math.abs(stepZ)) {
-            this.facing = stepX < 0 ? 'left' : 'right';
-          } else {
-            this.facing = stepZ < 0 ? 'up' : 'down';
+          const dx = cur.x - oldX, dz = cur.z - oldZ;
+          movingNow = dx !== 0 || dz !== 0;
+          if (movingNow) {
+            const turn = Math.atan2(dx, dz) - this.localPlayer.rotation.y;
+            this.localPlayer.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) *
+              (this.reducedMotion ? 1 : 1 - Math.exp(-18 * dt));
+            this.facing = Math.abs(dx) > Math.abs(dz)
+              ? (dx < 0 ? 'left' : 'right')
+              : (dz < 0 ? 'up' : 'down');
           }
-          movingNow = cur.x !== oldX || cur.z !== oldZ;
           if (!movingNow && this.moveTarget) {
             this.pendingSeat = this.moveTarget = null;
             this.targetRing.visible = false;

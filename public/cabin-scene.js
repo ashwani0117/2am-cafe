@@ -2,7 +2,7 @@
 // cutaway view through the front wall without creating a second renderer.
 function buildCabin(engine) {
   const root = new THREE.Group();
-  const focus = new THREE.Vector3(7.5, 1.13, 21);
+  const focus = new THREE.Vector3(cafeLayout.cx, 1.13, cafeLayout.cz);
   root.position.set(focus.x, 0, focus.z);
   const batches = [[], []];
   function box(x, y, z, w, h, d, color, light = false) {
@@ -100,5 +100,5 @@ function buildCabin(engine) {
   engine.clickables.push(hit);
   engine.scene.add(root);
   const label = engine.createWorldLabel('Meeting cabin', 'cabin-label');
-  return { label, focus, anchor: new THREE.Vector3(7.5, 3.32, 20.5) };
+  return { label, focus, anchor: new THREE.Vector3(focus.x, 3.32, focus.z - 0.5) };
 }

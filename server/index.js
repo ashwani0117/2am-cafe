@@ -20,13 +20,13 @@ const { budget, sessions, visitor, actorFromCookie } = require('./access');
 const express = require('express');
 const { Server } = require('socket.io');
 const store = require('./store');
-const tracker = require('./movement');
+const { tracker, spawn } = require('./movement');
 
 const app = express();
 app.set('trust proxy', 1);
 const server = http.createServer(app);
 const io = new Server(server, {
-  maxHttpBufferSize: 16384,
+  maxHttpBufferSize: 65536, // Accommodate a capped JPEG frame, including polling overhead.
   allowRequest(req, done) {
     const origin = req.headers.origin;
     done(null, !origin || origin === 'https://' + req.headers.host || origin === 'http://' + req.headers.host);
@@ -384,9 +384,11 @@ function sanitizeAvatar(raw) {
 }
 
 const rooftop = require('./roof')(io, players);
+const cabin = require('./cabin')(io, players, publicPlayer);
 const departures = new Map();
 io.on('connection', (socket) => {
   rooftop(socket);
+  cabin.attach(socket);
   const actor = actorFromCookie(socket.request);
   if (actor) {
     const room = 'visitor:' + actor;
@@ -407,7 +409,9 @@ io.on('connection', (socket) => {
       departures.set(actor,timer);
     });
   }
-  const validMove = tracker();
+  const validMove = tracker(players);
+  const media = budget(28, 1000);
+  const signals = budget(90, 3000);
   const allowed = budget(40, 1000);
   const social = budget(8, 3000);
   const kick = budget(1, 3000);
@@ -420,6 +424,9 @@ io.on('connection', (socket) => {
     if (active) typingTimer = setTimeout(() => typing(false), 3000);
   }
   socket.use(([event], next) => {
+    if (event === 'cabin:leave') return next();
+    if (event === 'cabin:media') return media('all') ? next() : undefined;
+    if (event === 'cabin:signal') return signals('all') ? next() : undefined;
     if (!allowed('all')) return;
     if (event === 'player:move' || social(event)) next();
   });
@@ -466,6 +473,9 @@ io.on('connection', (socket) => {
       activeDeskName: null
     };
 
+    const position = spawn(players, player, player.x, player.y);
+    if (!position) return socket.emit('cafe:full');
+    Object.assign(player, position);
     players.set(socket.id, player);
     socket.emit('player:position', publicPlayer(player));
 
@@ -490,14 +500,19 @@ io.on('connection', (socket) => {
     existing.name = sanitizeName(payload?.name);
     existing.avatar = sanitizeAvatar(payload?.avatar);
     io.emit('player:updated', publicPlayer(existing));
+    if (cabin.has(existing.id)) cabin.publish();
   });
 
   socket.on('player:move', (payload) => {
     const existing = players.get(socket.id);
-    if (!existing || !payload) return;
+    if (!existing || !payload || cabin.has(socket.id)) return;
 
     if (!validMove(existing, payload)) {
-      socket.emit('player:position', publicPlayer(existing));
+      if (existing.isMoving) {
+        existing.isMoving = false;
+        socket.broadcast.emit('player:moved', publicPlayer(existing));
+      }
+      socket.emit('player:position', publicPlayer(existing), payload.isSitting ? 'seat' : 'blocked');
       return;
     }
     existing.x = payload.x;
@@ -532,6 +547,7 @@ io.on('connection', (socket) => {
     const target = players.get(payload?.targetId);
     if (!kick(socket.id) || !kicker || !target || kicker.id === target.id) return;
 
+    if (cabin.has(kicker.id) || cabin.has(target.id)) return;
     const rawDx = target.x - kicker.x;
     const rawDy = target.y - kicker.y;
     const dist = Math.hypot(rawDx, rawDy) || 1;

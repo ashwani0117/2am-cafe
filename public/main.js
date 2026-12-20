@@ -379,7 +379,8 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
     mentorTopic, mentorName, projectName, projectStack
   ];
   window.CAFE_UI = {
-    isTyping: () => document.getElementById('study-book').open || !avatarModal.classList.contains('hidden') ||
+    toast: showToast,
+    isTyping: () => document.getElementById('cabin').open || document.getElementById('study-book').open || !avatarModal.classList.contains('hidden') ||
       !hostLoginModal.classList.contains('hidden') || document.activeElement.matches('input,textarea,select'),
     onCounterInteract: () => claimWelcomeCoffee(true),
     onHoverZone: (info) => {
@@ -1814,7 +1815,9 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
     });
 
     socket.on('host:revoked', () => { if (!signingOut) clearHost(); });
-    socket.on('player:position', player => {
+    socket.on('cafe:full', () => showToast('Café full. Please try again later.'));
+    socket.on('player:position', (player,reason) => {
+      if (reason === 'seat') showToast('That seat was just taken.');
       window.CAFE_SCENE?.restorePosition(player);
     });
     let revisionTimer;
@@ -2172,12 +2175,15 @@ const cafeRequest = window.soloRequest || window.fetch.bind(window);
     } else scene._audioCtx?.resume();
   });
   updatePreferences();
+  function closeMenus() {
+    showTools(false);
+    for (const close of [setTasksOpen, setShopOpen, setNotesOpen, setRanksOpen, setHostOpen, setChatOpen]) {
+      close(false);
+    }
+  }
+  window.CAFE_UI.openCabin = mountCabin({scene,socket,closeMenus,toast:showToast});
   const journal=mountStudy({
-    scene,socket,toast:showToast,reload:fetchState,claim:claimWelcomeCoffee,
-    closeMenus:()=>{
-      showTools(false);
-      for(const close of [setTasksOpen,setShopOpen,setNotesOpen,setRanksOpen,setHostOpen,setChatOpen]) close(false);
-    },
+    scene,socket,toast:showToast,reload:fetchState,claim:claimWelcomeCoffee,closeMenus,
     restore(profile){
       if(isHostMode)return;
       currentProfile={name:profile.name,avatar:profile.avatar};

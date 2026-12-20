@@ -1,0 +1,309 @@
+#hud-toolbar #cabin-open {
+  grid-column: 1/-1;
+  color: #ffdc9d;
+  background: linear-gradient(110deg, #50324a, #342c52);
+  border: 1px solid #986b55;
+}
+.world-label.cabin-label {
+  background: #201833ee;
+  color: #ffda99;
+  border: 1px solid #ca9460;
+  padding: 5px 10px;
+}
+body.in-cabin {
+  --panel: clamp(305px, 32vw, 408px);
+  --scene: calc(100vw - var(--panel));
+  background: #191638;
+}
+.in-cabin :is(#hud-toolbar, #title-badge, #world-labels, #zone-inspector, #walk-pad) {
+  visibility: hidden;
+}
+.in-cabin #game-container {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: var(--scene);
+}
+#cabin {
+  color: #fff0dd;
+  font:
+    17px/1.35 'Pixelify Sans',
+    sans-serif;
+  padding: 0;
+  margin: auto var(--edge) auto auto;
+  border: 1px solid #87688c;
+  border-radius: 18px;
+  width: calc(var(--panel) - var(--edge));
+  max-height: calc(100dvh - var(--top) - var(--bottom));
+  background: linear-gradient(150deg, #342547, #19162f 52%);
+  box-shadow:
+    0 5px 0 #0f0b20,
+    0 14px 45px #08062365;
+  overscroll-behavior: contain;
+}
+#cabin::backdrop {
+  background: transparent;
+}
+.booth-panel {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+}
+#cabin header,
+#cabin li,
+#cabin-stage div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#cabin h2,
+#cabin h3,
+#cabin p,
+#cabin ul {
+  margin: 0;
+  padding: 0;
+}
+#cabin h2 {
+  font: 700 26px/1.2 'Pixelify Sans';
+  color: #ffda9e;
+}
+#cabin h3 {
+  font-size: 19px;
+}
+#cabin small {
+  font: 600 10px/1.6 system-ui;
+  letter-spacing: 1.7px;
+  color: #c0addb;
+}
+#cabin-count {
+  white-space: nowrap;
+  color: #9ee2cd;
+  background: #17152b;
+  padding: 6px 10px;
+  border-radius: 10px;
+}
+#cabin-lobby,
+#cabin-people {
+  display: grid;
+  gap: 10px;
+}
+#cabin p,
+#cabin li span:last-child {
+  font: 14px/1.5 system-ui;
+  color: #ded6ed;
+}
+#cabin .fine {
+  font-size: 12px;
+  color: #bcafcf;
+}
+#cabin #cabin-note {
+  color: #ffd699;
+  font-size: 13px;
+}
+#cabin-note:empty {
+  display: none;
+}
+#cabin-people li {
+  background: #28223e;
+  border-radius: 9px;
+  padding: 10px;
+}
+#cabin li span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#cabin li span:last-child {
+  font-size: 12px;
+  white-space: nowrap;
+}
+#cabin li.live {
+  box-shadow: inset 3px 0 #79e2c1;
+}
+#cabin li.live span:last-child {
+  color: #9bf2d8;
+}
+#cabin button {
+  border: 1px solid #6e5a87;
+  background: #342b50;
+  border-radius: 9px;
+  min-height: 44px;
+  color: #ffeacf;
+  padding: 8px;
+  font: inherit;
+  cursor: pointer;
+}
+#cabin button:hover {
+  border-color: #ffcd89;
+}
+#cabin button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+#cabin #cabin-join {
+  background: #ffcf8b;
+  color: #2a1a31;
+  font-weight: bold;
+}
+#cabin-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+#cabin #cabin-play {
+  grid-column: 1/-1;
+}
+#cabin #cabin-exit {
+  background: #342037;
+  color: #ffc1b4;
+  border-color: #844955;
+}
+#cabin button[aria-pressed='true'] {
+  color: #a9f8dd;
+  background: #1f4444;
+  border-color: #63bb9e;
+}
+#cabin-stage {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: var(--scene);
+  padding: var(--edge);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 8px;
+  background: #151226;
+}
+#cabin-slide,
+#cabin-video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #0d0c19;
+  border-radius: 12px;
+}
+#cabin-stage.expanded {
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  z-index: 1;
+}
+#cabin #cabin-expand {
+  padding-inline: 18px;
+}
+@media (max-width: 720px) and (orientation: portrait) {
+  body.in-cabin {
+    --scene: 100vw;
+  }
+  .in-cabin #game-container,
+  #cabin-stage {
+    height: 42dvh;
+    bottom: auto;
+  }
+  #cabin {
+    width: calc(100vw - 2 * var(--edge));
+    max-height: calc(58dvh - var(--bottom));
+    margin: auto auto var(--bottom);
+  }
+  .booth-panel {
+    padding: 12px;
+    gap: 8px;
+  }
+  #cabin h2 {
+    font-size: 21px;
+  }
+  #cabin-people {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #cabin-people li {
+    display: grid;
+    gap: 1px;
+    padding: 6px 10px;
+  }
+}
+@media (max-height: 490px) {
+  .booth-panel {
+    padding: 10px;
+    gap: 6px;
+  }
+  #cabin small {
+    display: none;
+  }
+  #cabin h2 {
+    font-size: 19px;
+  }
+  #cabin-people li {
+    padding-block: 4px;
+  }
+  #cabin-people {
+    gap: 4px;
+  }
+}
+
+#cabin-live {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #15152d;
+  color: #d4c9ef;
+  font: 600 13px/1.4 system-ui;
+}
+#cabin-live span::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  margin-right: 9px;
+}
+#cabin-live.on {
+  color: #99efd4;
+  background: #19353a;
+}
+#cabin-live.on span::before {
+  box-shadow: 0 0 10px #7affc1;
+}
+#cabin-live time {
+  font-variant-numeric: tabular-nums;
+}
+#cabin-actions button {
+  padding: 6px 4px;
+  font-size: 15px;
+}
+#cabin #cabin-exit {
+  font-size: 16px;
+}
+@media (max-width: 720px) and (orientation: portrait) {
+  #cabin {
+    margin: calc(42dvh + 6px) auto auto;
+    max-height: calc(58dvh - 6px - var(--bottom));
+  }
+  #cabin-people li {
+    gap: 3px;
+    padding: 10px;
+  }
+  .booth-panel {
+    padding: 14px;
+    gap: 12px;
+  }
+  #cabin-actions button {
+    font-size: 16px;
+  }
+}
+@media (max-height: 490px) {
+  #cabin-live {
+    padding: 4px 10px;
+  }
+  #cabin .booth-panel {
+    gap: 5px;
+  }
+  #cabin-people {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #cabin-people li {
+    display: grid;
+    gap: 1px;
+  }
+}

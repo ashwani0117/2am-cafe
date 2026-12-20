@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="cafe.css" />
   <link rel="stylesheet" href="study.css" />
+  <link rel="stylesheet" href="cabin.css" />
 </head>
 <body>
   <main id="game-container" aria-label="2 A.M. 3D Study Cafe"></main>
@@ -44,6 +45,7 @@
     </span>
     <button id="btn-tools" type="button" aria-expanded="false" aria-controls="cafe-tools">☰ Menu</button>
     <div id="cafe-tools" hidden>
+      <button id="cabin-open" type="button" aria-haspopup="dialog">Meeting cabin</button>
       <button id="btn-shop-toggle" type="button" aria-expanded="false" title="Claim your personal desk & buy decorations">
         Desk &amp; Shop (<span id="hud-balance-count">0</span>☕)
       </button>
@@ -103,6 +105,35 @@
       <button type="button" id="stand" hidden>Stand</button>
     </div>
   </div>
+
+  <dialog id="cabin" aria-labelledby="cabin-title">
+    <div class="booth-panel">
+      <header>
+        <div><small>2 A.M. &nbsp; / &nbsp; WEST WING</small><h2 id="cabin-title">Meeting cabin</h2></div>
+        <span id="cabin-count">0 / 4</span>
+      </header>
+      <section id="cabin-lobby">
+        <h3>Pull up a chair</h3>
+        <p>Join with your mic off. Talk when you’re ready, or share a screen to walk through a problem.</p>
+        <p class="fine">Public room. Anyone in the café can join an open seat and hear or see what you share. Direct calls can reveal your IP address to peers. If direct connections fail, the server relays voice and reduced-frame-rate slides. Calls aren’t recorded.</p>
+      </section>
+      <div id="cabin-live" hidden><span>Mic off</span><time>00:00</time></div>
+      <ul id="cabin-people" hidden aria-label="People at the table"></ul>
+      <div id="cabin-stage" hidden>
+        <img id="cabin-slide" alt="Shared screen" hidden />
+        <video id="cabin-video" autoplay muted playsinline></video>
+        <div><span id="cabin-speaker"></span><button id="cabin-expand">Expand</button></div>
+      </div>
+      <p id="cabin-note" role="status"></p>
+      <div id="cabin-actions" hidden>
+        <button id="cabin-mic" aria-pressed="false">Turn mic on</button>
+        <button id="cabin-share">Share screen</button>
+        <button id="cabin-play" hidden>Enable sound</button>
+      </div>
+      <button id="cabin-join">Join muted</button>
+      <button id="cabin-exit">Back to café</button>
+    </div>
+  </dialog>
 
   <dialog id="study-book" aria-labelledby="study-title">
     <header><h2 id="study-title">☾ Night journal</h2><button type="button" aria-label="Back to café">×</button></header>
@@ -411,10 +442,14 @@
   <script src="avatar-builder.js"></script>
   <script src="voxel-avatar.js"></script>
   <script src="lofi-audio.js"></script>
+  <script src="layout.js"></script>
   <script src="navigation.js"></script>
   <script src="atmosphere.js"></script>
   <script src="controls.js"></script>
   <script src="spaces.js"></script>
+  <script src="cabin-scene.js"></script>
+  <script src="cabin-relay.js"></script>
+  <script src="cabin.js"></script>
   <script src="study.js"></script>
   <script src="cafe3d.js"></script>
   <script src="main.js"></script>

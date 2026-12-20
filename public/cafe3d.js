@@ -210,7 +210,7 @@ window.Cafe3D = (function () {
       for (let y = 0; y < H; y++) {
         const row = [];
         for (let x = 0; x < W; x++) {
-          row.push(collData[y * W + x] > 0);
+          row.push(collData[y * W + x] > 0 || cafeLayout.inside(x, y));
         }
         this.collisionGrid.push(row);
       }
@@ -409,12 +409,16 @@ window.Cafe3D = (function () {
 
       // Build 3D Study Desks & Chairs, Plush Sofas, Counter, Lanterns, Plants, Trees
       this.buildFurniture3D(furnData, W, H);
+      this.buildSeatLights();
 
       // Big glowing 3D Screen mounted above Gauri / cafe counter
       this.buildOwnerBigScreen3D();
 
       // 4-Seat Group Study Table for group sessions
       this.buildGroupStudyTable3D();
+      this.buddySeats = [...this.desks,...this.sofas.flatMap(s => this.cushions(s))];
+      this.cabin = buildCabin(this);
+      this.updateCabinCount?.();
 
       // 2 A.M. Fireflies above garden & pond
       this.spawnFireflies3D();
@@ -671,33 +675,13 @@ window.Cafe3D = (function () {
       if (!this.groupSeats.length) return false;
       this.groupSessionActive = !this.groupSessionActive;
 
-      const buddies = Array.from(this.friendBuddies.values());
+      this.arrangeBuddies();
+      if (this.groupBadgeEl) {
+        this.groupBadgeEl.textContent = this.groupSessionActive
+          ? `Study buddies · ${Math.min(4,this.friendBuddies.size)}/4` : 'Group table · 4 seats';
+      }
       if (this.groupSessionActive) {
-        buddies.slice(0, 4).forEach((b, i) => {
-          const seat = this.groupSeats[i];
-          if (!seat) return;
-          b.mesh.position.set(seat.x, 0, seat.z);
-          b.mesh.rotation.y = seat.rotY;
-          b.sitState = 'sit-desk';
-        });
-        if (this.groupBadgeEl) {
-          this.groupBadgeEl.textContent = `Study buddies · ${Math.min(4,buddies.length)}/4`;
-        }
         this.showFloatingNote(24.5, 2.2, 12.2, 'Group Study Session Started! 📚', '#52b788');
-      } else {
-        // Return friends back to their assigned desks/sofas
-        const allSeats = [...this.desks, ...this.sofas];
-        buddies.forEach((b, idx) => {
-          const seat = allSeats.find((s) => s.name === b.seatName) || allSeats[idx % allSeats.length];
-          if (!seat) return;
-          const isSofa = seat.kind === 'sofa';
-          b.mesh.position.set(seat.seatX, 0, isSofa ? seat.seatZ + 0.08 : seat.seatZ + 0.06);
-          b.mesh.rotation.y = isSofa ? 0 : Math.PI;
-          b.sitState = isSofa ? 'sit-sofa' : 'sit-desk';
-        });
-        if (this.groupBadgeEl) {
-          this.groupBadgeEl.textContent = 'Group table · 4 seats';
-        }
       }
       return this.groupSessionActive;
     }
@@ -1044,7 +1028,11 @@ window.Cafe3D = (function () {
         hit.userData = { kind: 'sofa', sofa: s, label: `${s.name} (Click to sit & relax)` };
         this.clickables.push(hit);
 
-        grp.add(base, back, cush, armL, armR, hit);
+        cush.scale.x = 0.49;
+        cush.position.x = -cafeLayout.cushion;
+        const right = cush.clone();
+        right.position.x = cafeLayout.cushion;
+        grp.add(base, back, cush, right, armL, armR, hit);
         this.scene.add(grp);
       });
 
@@ -1226,6 +1214,7 @@ window.Cafe3D = (function () {
       this.localPlayer.userData.labelEl = this.createWorldLabel(profile.name || 'Gauri', 'self');
       this.scene.add(this.localPlayer);
 
+      this.showGauri = !isOwner;
       this.gauriNpc.visible = !isOwner;
       this.gauriNpc.userData.labelEl.style.display = isOwner ? 'none' : 'block';
 
@@ -1251,12 +1240,14 @@ window.Cafe3D = (function () {
       releaseCafeMesh(this.localPlayer);
       this.localPlayer = window.VoxelAvatar3D.createAvatarMesh(profile.avatar);
       this.localPlayer.position.copy(pos);
+      this.cabinLayer(this.localPlayer,this.activeDeskName);
       this.localPlayer.rotation.y = rot;
       this.localPlayer.userData.labelEl = this.createWorldLabel(profile.name || 'Student', 'self');
       this.scene.add(this.localPlayer);
 
       const isOwner = profile.avatar?.preset === 'gauri';
       if (this.gauriNpc) {
+        this.showGauri = !isOwner;
         this.gauriNpc.visible = !isOwner;
         this.gauriNpc.userData.labelEl.style.display = isOwner ? 'none' : 'block';
       }
@@ -1361,6 +1352,7 @@ window.Cafe3D = (function () {
         existing.mesh.add(existing.hit);
         this.clickables.push(existing.hit);
         this.scene.add(existing.mesh);
+        this.cabinLayer(existing.mesh,p.activeDeskName);
         return;
       }
 
@@ -1383,7 +1375,9 @@ window.Cafe3D = (function () {
       const labelEl = this.createWorldLabel(p.name || 'Friend', 'remote');
       this.scene.add(mesh);
 
+      this.cabinLayer(mesh,p.activeDeskName);
       this.remotePlayers.set(p.id, {
+        activeDeskName: p.activeDeskName,
         id: p.id,
         name: p.name || 'Friend',
         mesh,
@@ -1406,7 +1400,10 @@ window.Cafe3D = (function () {
       if (typeof data.facing === 'string') r.facing = data.facing;
       r.isMoving = Boolean(data.isMoving);
       r.isSitting = Boolean(data.isSitting);
+      r.activeDeskName = data.activeDeskName;
       r.sitMode = data.sitMode || 'desk';
+      if (data.warp) this.cabinLayer(r.mesh, data.activeDeskName);
+      if (data.warp) r.mesh.position.set(r.targetX,0,r.targetZ);
     }
 
     removeRemotePlayer(id) {
@@ -1557,11 +1554,116 @@ window.Cafe3D = (function () {
       return !this.collisionGrid[tz][tx];
     }
 
+    // A single batch of brass indicators across every desk and sofa arm.
+    buildSeatLights() {
+      const spots = [];
+      for (const d of this.desks) spots.push([d, d.x+0.12, 0.86, d.z+0.86]);
+      for (const sofa of this.sofas) {
+        this.cushions(sofa).forEach((seat,i) => {
+          spots.push([seat, sofa.x+(i ? sofa.w-0.16 : 0.16), 0.72, sofa.z+0.74]);
+        });
+      }
+      const lights = new THREE.InstancedMesh(new THREE.BoxGeometry(.145,.04,.145),
+        new THREE.MeshBasicMaterial(), spots.length);
+      const free = new THREE.Color(0x78e1be), busy = new THREE.Color(0xffab71);
+      spots.forEach(([,x,y,z],i) => {
+        lights.setMatrixAt(i,new THREE.Matrix4().makeTranslation(x,y,z));
+        lights.setColorAt(i,free);
+      });
+      this.scene.add(lights);
+      this.refreshSeats = () => {
+        const me = this.localPlayer.position;
+        spots.forEach(([seat],i) => {
+          const taken = Math.hypot(me.x-seat.seatX,me.z-seat.seatZ)<1 ||
+            this.playerBlocks(seat.seatX,seat.seatZ+0.06);
+          if (spots[i].taken === taken) return;
+          spots[i].taken = taken;
+          lights.setColorAt(i,taken ? busy : free);
+          lights.instanceColor.needsUpdate = true;
+        });
+      };
+    }
+
+    cushions(sofa) {
+      return [-1,1].map(side => ({...sofa, seatX:sofa.seatX+side*cafeLayout.cushion}));
+    }
+
+    // Include both network destinations and interpolating models in contact tests.
+    playerBlocks(x,z,fromX=x,fromZ=z) {
+      for (const r of this.remotePlayers.values()) {
+        const p = r.mesh.position;
+        if (this.contact(fromX,fromZ,x,z,r.targetX,r.targetZ) ||
+            this.contact(fromX,fromZ,x,z,p.x,p.z)) return true;
+      }
+      return false;
+    }
+
+    contact(ax,az,x,z,px,pz) {
+      // Allow separating movement if interpolation or pixel rounding introduced contact.
+      if ((x!==ax || z!==az) && (ax-px)*(x-ax)+(az-pz)*(z-az)>=0) return false;
+      return cafeLayout.blocked(ax,az,x,z,px,pz);
+    }
+
+    chooseSeat(target, tapX) {
+      const options = target.kind === 'sofa' ? this.cushions(target) : [target];
+      if (tapX > target.seatX) options.reverse();
+      const seat = options.find(s => !this.playerBlocks(s.seatX,s.seatZ+0.06));
+      if (!seat) {
+        window.CAFE_UI?.toast?.(target.kind === 'sofa' ? 'Both cushions are taken.' : 'That desk is occupied.');
+        return;
+      }
+      this.standUpIfSitting();
+      this.pendingSeat = seat;
+      this.setMoveTarget(seat.seatX,seat.seatZ);
+    }
+
+    // Decorative friends yield to people. Never displace a real player for a buddy.
+    arrangeBuddies() {
+      const me = this.localPlayer.position;
+      const busy = (x,z) => Math.hypot(me.x-x,me.z-z)<1 || this.playerBlocks(x,z);
+      if (this.gauriNpc) {
+        this.gauriNpc.visible = this.showGauri && !busy(this.spawnPos.x,this.spawnPos.z);
+        if (this.gauriNpc.userData.labelEl.hidden === this.gauriNpc.visible) {
+          this.gauriNpc.userData.labelEl.hidden = !this.gauriNpc.visible;
+        }
+      }
+      const taken = new Set();
+      let index = 0;
+      for (const b of this.friendBuddies.values()) {
+        const available = s => !taken.has(s) && !busy(s.seatX,s.seatZ+0.06);
+        const group = this.groupSessionActive && this.groupSeats[index++];
+        const seat = (group && available(group) && group) ||
+          this.buddySeats.find(s => s.name===b.seatName && available(s)) ||
+          this.buddySeats.find(available);
+        b.mesh.visible = !!seat;
+        if (b.labelEl.hidden === !!seat) b.labelEl.hidden = !seat;
+        if (!seat) continue;
+        taken.add(seat);
+        if (b.displaySeat === seat) continue;
+        b.displaySeat = seat;
+        const sofa = seat.kind==='sofa';
+        b.mesh.position.set(seat.seatX,0,seat.seatZ+0.06);
+        b.mesh.rotation.y = seat.rotY ?? (sofa ? 0 : Math.PI);
+        b.sitState = sofa ? 'sit-sofa' : 'sit-desk';
+        b.hit.userData.label = b.name + ' · ' + seat.name;
+      }
+    }
+
+    cabinLayer(mesh, seat) {
+      const inside = seat === 'Meeting cabin';
+      if (mesh.userData.inCabin === inside) return;
+      mesh.userData.inCabin = inside;
+      mesh.traverse(obj => inside ? obj.layers.enable(1) : obj.layers.disable(1));
+    }
+
     restorePosition(player) {
+      this.cabinLayer(this.localPlayer,player.activeDeskName);
       this.pendingSeat = this.moveTarget = null;
       this.targetRing.visible = false;
       this.localPlayer.position.set(player.x / TILE, 0, player.y / TILE);
+      this.wasMoving = false;
       this.isSitting = player.isSitting;
+      if (this.isSitting) this.localPlayer.rotation.y = player.facing === 'down' ? 0 : Math.PI;
       window.CAFE_UI?.seated?.(this.isSitting);
       this.sitMode = player.sitMode;
       this.activeDeskName = player.activeDeskName;
@@ -1578,6 +1680,10 @@ window.Cafe3D = (function () {
     }
 
     sitAtSeat(seat) {
+      if (this.playerBlocks(seat.seatX,seat.seatZ+0.06)) {
+        window.CAFE_UI?.toast?.('Someone just took that seat.');
+        return;
+      }
       this.moveTarget = null;
       this.targetRing.visible = false;
       this.isSitting = true;
@@ -1603,17 +1709,33 @@ window.Cafe3D = (function () {
     walkToDesk(deskName) {
       const desk = this.desks.find((d) => d.name === deskName);
       if (!desk) return;
-      this.standUpIfSitting();
-      this.pendingSeat = desk;
-      this.setMoveTarget(desk.seatX, desk.seatZ);
+      this.chooseSeat(desk);
     }
 
     setMoveTarget(wx, wz) {
-      this.route = cafeRoute(this.collisionGrid, this.localPlayer.position, wx, wz);
+      const start = this.localPlayer.position;
+      let grid = this.collisionGrid;
+      if (this.remotePlayers.size) {
+        grid = grid.map(row => row.slice());
+        for (const {targetX:x,targetZ:z} of this.remotePlayers.values()) {
+          for (let i=Math.floor(x)-1;i<=Math.floor(x)+1;i++)
+            for (let j=Math.floor(z)-1;j<=Math.floor(z)+1;j++)
+              // Keep a turning margin for interpolated positions near other guests.
+              if (grid[j] && Math.hypot(i+0.5-x,j+0.5-z)<1.2) grid[j][i]=true;
+        }
+        grid[Math.floor(start.z)][Math.floor(start.x)] = false;
+        if (this.isWalkable(wx,wz) && !this.playerBlocks(wx,wz)) grid[Math.floor(wz)][Math.floor(wx)] = false;
+      }
+      this.route = cafeRoute(grid, start, wx, wz);
+      // In narrow aisles the extra turning margin may close the only passage.
+      if (!this.route.length && grid !== this.collisionGrid && !this.playerBlocks(wx,wz)) {
+        this.route = cafeRoute(this.collisionGrid, start, wx, wz);
+      }
       this.moveTarget = this.route.shift();
       if (!this.moveTarget) {
         this.pendingSeat = null;
         this.targetRing.visible = false;
+        window.CAFE_UI?.toast?.('No clear path. Try a nearby tile.');
         return;
       }
       this.targetRing.position.set(wx, 0.05, wz);
@@ -1777,7 +1899,7 @@ window.Cafe3D = (function () {
 
       // Check nearby Friend Buddies (Divya, Yuri, Michael, JJ) or Gauri NPC
       for (const b of this.friendBuddies.values()) {
-        if (p.distanceTo(b.mesh.position) <= 4.8) {
+        if (b.mesh.visible && p.distanceTo(b.mesh.position) <= 4.8) {
           this.lastKickAt = performance.now();
           this.playBoomSound();
           this.spawnBoomEffect(b.mesh.position.x, b.mesh.position.z);
@@ -1815,16 +1937,10 @@ window.Cafe3D = (function () {
         this.standUpIfSitting();
         this.moveTarget = null;
         this.targetRing.visible = false;
-        if (this.isWalkable(candX, candZ)) {
+        if (this.isWalkable(candX, candZ) && !this.playerBlocks(candX,candZ,targetMesh.position.x,targetMesh.position.z)) {
           this.localPlayer.position.set(candX, 0, candZ);
         }
         this.emitMoveState(false, true);
-      } else {
-        const r = this.remotePlayers.get(event.targetId);
-        if (r && this.isWalkable(candX, candZ)) {
-          r.targetX = candX;
-          r.targetZ = candZ;
-        }
       }
     }
 
@@ -1876,14 +1992,14 @@ window.Cafe3D = (function () {
     }
 
     emitMoveState(isMoving, force = false) {
-      if (!this.localPlayer || !window.CAFE_NET?.emitMove) return;
+      if (this.cabinView || !this.localPlayer || !window.CAFE_NET?.emitMove) return;
       const now = performance.now();
       if (!force && now - this.lastMoveEmit < 55) return;
       this.lastMoveEmit = now;
 
       window.CAFE_NET.emitMove({
-        x: Math.floor(this.localPlayer.position.x * TILE),
-        y: Math.floor(this.localPlayer.position.z * TILE),
+        x: Math.floor(this.localPlayer.position.x * TILE * 16) / 16,
+        y: Math.floor(this.localPlayer.position.z * TILE * 16) / 16,
         facing: this.facing,
         isMoving,
         isSitting: this.isSitting,
@@ -1920,7 +2036,8 @@ window.Cafe3D = (function () {
             const p = this.localPlayer.position;
             const allSeats = [...this.desks, ...this.sofas];
             const near = allSeats.find((s) => Math.hypot(p.x - s.seatX, p.z - s.seatZ) <= 2.4);
-            if (near) this.sitAtSeat(near);
+            if (near) this.chooseSeat(near,p.x);
+            else if (Math.hypot(p.x-7.5,p.z-21)<3.7) window.CAFE_UI.openCabin();
           }
         } else if (code === 'KeyK') {
           this.triggerKickOnTarget();
@@ -1942,8 +2059,14 @@ window.Cafe3D = (function () {
         const tx = Math.floor(pt.x);
         const tz = Math.floor(pt.z);
         const walkable = this.isWalkable(pt.x, pt.z);
-        const infoLabel = hit.object.userData?.label || (walkable ? 'Walkable Cafe Floor' : 'Obstacle');
+        let infoLabel = hit.object.userData?.label || (walkable ? 'Walkable Cafe Floor' : 'Obstacle');
 
+        const {sofa,desk} = hit.object.userData;
+        if (sofa) {
+          const free = this.cushions(sofa).filter(s => !this.playerBlocks(s.seatX,s.seatZ+0.06)).length;
+          infoLabel = sofa.name + (free ? ' · ' + free + (free===1 ? ' place free' : ' places free') : ' · Full');
+        }
+        if (desk && this.playerBlocks(desk.seatX,desk.seatZ+0.06)) infoLabel = desk.name + ' · Occupied';
         this.hoverRing.position.set(tx + 0.5, 0.04, tz + 0.5);
         this.hoverRing.material.color.setHex(walkable ? 0x52b788 : 0xf4a261);
         this.hoverRing.visible = true;
@@ -1952,12 +2075,13 @@ window.Cafe3D = (function () {
           window.CAFE_UI.onHoverZone({ label: infoLabel, walkable, tx, ty: tz });
         }
       };
-      bindCafeJoystick(document.getElementById("walk-pad"), this);
+      bindCafeJoystick(document.getElementById('walk-pad'), this);
       bindCafePointers(dom, this, e => {
         const hit = this.raycastFromPointer(e);
         if (!hit) return;
 
         const ud = hit.object.userData || {};
+        if (ud.kind === 'cabin') return window.CAFE_UI.openCabin();
         if (ud.kind === 'library') return window.CAFE_UI.openStudy('Library');
         if (ud.kind === 'gauri-npc') return window.CAFE_UI.openStudy('Gauri');
         if (ud.kind === 'pond') {
@@ -1989,6 +2113,13 @@ window.Cafe3D = (function () {
           return;
         }
         if (ud.kind === 'remote') {
+          const friend = this.remotePlayers.get(ud.id);
+          if (friend?.isSitting) {
+            if (friend.activeDeskName === 'Meeting cabin') return window.CAFE_UI.openCabin();
+            const sofa = this.sofas.find(s => s.name === friend.activeDeskName);
+            if (sofa) return this.chooseSeat(sofa, hit.point.x);
+            return window.CAFE_UI.toast(friend.name + ' is studying here.');
+          }
           const d = this.localPlayer.position.distanceTo(hit.object.parent.position);
           if (d <= 4.8) this.triggerKickOnTarget(ud.id);
           else {
@@ -1998,16 +2129,12 @@ window.Cafe3D = (function () {
           return;
         }
         if (ud.kind === 'desk' && ud.desk) {
-          this.standUpIfSitting();
-          this.pendingSeat = ud.desk;
-          this.setMoveTarget(ud.desk.seatX, ud.desk.seatZ);
+          this.chooseSeat(ud.desk,hit.point.x);
           if (window.CAFE_UI?.onDeskFocus) window.CAFE_UI.onDeskFocus(ud.desk.name);
           return;
         }
         if (ud.kind === 'sofa' && ud.sofa) {
-          this.standUpIfSitting();
-          this.pendingSeat = ud.sofa;
-          this.setMoveTarget(ud.sofa.seatX, ud.sofa.seatZ);
+          this.chooseSeat(ud.sofa,hit.point.x);
           return;
         }
 
@@ -2022,12 +2149,12 @@ window.Cafe3D = (function () {
     }
 
     raycastFromPointer(e) {
-      if (this.sideRoom) return null;
+      if (this.sideRoom || this.cabinView) return null;
       const rect = this.renderer.domElement.getBoundingClientRect();
       this.pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this.pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       this.raycaster.setFromCamera(this.pointerNDC, this.camera);
-      const hits = this.raycaster.intersectObjects(this.clickables, false);
+      const hits = this.raycaster.intersectObjects(this.clickables.filter(o => o.parent?.visible !== false), false);
       return hits[0] || null;
     }
 
@@ -2101,6 +2228,7 @@ window.Cafe3D = (function () {
 
       // 4. Local Player Movement & Sitting
       if (this.localPlayer && !window.CAFE_UI?.isTyping?.()) {
+        let remaining = Infinity;
         let vx = this.stick?.x ?? 0;
         let vz = this.stick?.z ?? 0;
         if (this.keys['KeyA'] || this.keys['ArrowLeft']) vx -= 1;
@@ -2125,11 +2253,12 @@ window.Cafe3D = (function () {
           while (this.route.length && Math.hypot(
             this.moveTarget.x - this.localPlayer.position.x,
             this.moveTarget.z - this.localPlayer.position.z
-          ) < 0.18) this.moveTarget = this.route.shift();
+          ) < 0.01) this.moveTarget = this.route.shift();
           const dx = this.moveTarget.x - this.localPlayer.position.x;
           const dz = this.moveTarget.z - this.localPlayer.position.z;
           const dist = Math.hypot(dx, dz);
-          if (dist < 0.25) {
+          remaining = dist;
+          if (!this.route.length && dist < 0.18) {
             const seat = this.pendingSeat;
             this.pendingSeat = null;
             this.moveTarget = null;
@@ -2144,14 +2273,14 @@ window.Cafe3D = (function () {
         let movingNow = false;
         if (!this.isSitting && (vx !== 0 || vz !== 0)) {
           const len = Math.hypot(vx, vz) || 1;
-          const speed = 6.2 * dt * Math.min(1, len);
+          const speed = Math.min(remaining, 6.2 * dt * Math.min(1, len));
           const stepX = (vx / len) * speed;
           const stepZ = (vz / len) * speed;
 
           const cur = this.localPlayer.position;
           const oldX = cur.x, oldZ = cur.z;
-          if (this.isWalkable(cur.x + stepX, cur.z)) cur.x += stepX;
-          if (this.isWalkable(cur.x, cur.z + stepZ)) cur.z += stepZ;
+          if (this.isWalkable(cur.x + stepX, cur.z) && !this.playerBlocks(cur.x+stepX,cur.z,oldX,oldZ)) cur.x += stepX;
+          if (this.isWalkable(cur.x, cur.z + stepZ) && !this.playerBlocks(cur.x,cur.z+stepZ,oldX,oldZ)) cur.z += stepZ;
 
           const turn = Math.atan2(stepX, stepZ) - this.localPlayer.rotation.y;
           this.localPlayer.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) *
@@ -2181,13 +2310,20 @@ window.Cafe3D = (function () {
         animate(this.localPlayer, animState);
       }
 
+      if (this.localPlayer && this.buddySeats) {
+        this.arrangeBuddies();
+        if (!this.cabinView && (!this.nextSeatCheck || elapsed >= this.nextSeatCheck)) {
+          this.refreshSeats();
+          this.nextSeatCheck = elapsed + 0.2;
+        }
+      }
       // 5. Animate Gauri NPC, Friend Buddies (Divya, Yuri, Michael, JJ), & Remote Friends
       if (this.gauriNpc && this.gauriNpc.visible) {
         animate(this.gauriNpc, 'idle');
       }
 
       this.friendBuddies.forEach((b) => {
-        animate(b.mesh, b.sitState);
+        if (b.mesh.visible) animate(b.mesh, b.sitState);
       });
 
       this.remotePlayers.forEach((r) => {
@@ -2198,7 +2334,7 @@ window.Cafe3D = (function () {
         r.mesh.position.z = THREE.MathUtils.lerp(r.mesh.position.z, r.targetZ, 1 - Math.exp(-16 * dt));
 
         if (r.isSitting) {
-          r.mesh.rotation.y = r.sitMode === 'sofa' ? 0 : Math.PI;
+          r.mesh.rotation.y = r.facing === 'down' ? 0 : Math.PI;
           animate(r.mesh, r.sitMode === 'sofa' ? 'sit-sofa' : 'sit-desk');
         } else if (r.isMoving || dist > 0.08) {
           if (dist > 0.04) r.mesh.rotation.y = Math.atan2(dx, dz);
@@ -2209,7 +2345,13 @@ window.Cafe3D = (function () {
       });
 
       // 6. Smooth Follow Camera
-      if (this.camTarget && this.localPlayer) {
+      if (this.cabinView) {
+        const ease = this.reducedMotion ? 1 : 1 - Math.exp(-8 * frameTime);
+        this.camTarget.lerp(this.cabin.focus, ease);
+        this.camPitch += (0.58-this.camPitch)*ease;
+        this.camDist += (Math.max(6.85,6.5/this.camera.aspect)-this.camDist)*ease;
+        this.camYaw += Math.atan2(Math.sin(-this.camYaw),Math.cos(this.camYaw))*ease;
+      } else if (this.camTarget && this.localPlayer) {
         const ease = this.reducedMotion ? 1 : 1 - Math.exp(-9 * frameTime);
         const pos = this.localPlayer.position;
         this.camTarget.x += ((this.overviewMode ? 26 : pos.x) - this.camTarget.x) * ease;
@@ -2272,6 +2414,7 @@ window.Cafe3D = (function () {
         this.placeDomEl(this.ownedDeskBadgeEl, this.ownedDeskPos);
       }
 
+      if (this.cabin) this.placeDomEl(this.cabin.label, this.cabin.anchor);
       if (this.groupBadgeEl && this.groupBadgePos) {
         this.placeDomEl(this.groupBadgeEl, this.groupBadgePos);
       }
